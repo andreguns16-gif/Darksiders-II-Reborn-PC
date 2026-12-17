@@ -465,7 +465,7 @@ def main(on_ready=None, confirm_auto=None):
     original=None
     swap_started=False
     copy_digest=None
-    log('DS2 v0.31-safety-alpha | loopback | no auth or credential logging')
+    log('DS2 v0.32-safety-alpha | loopback | no auth or credential logging')
     log('OPENSSL '+ssl.OPENSSL_VERSION)
     with tempfile.TemporaryDirectory(prefix='ds2-local-tls-') as folder:
         try:

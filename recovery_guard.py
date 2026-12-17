@@ -70,7 +70,7 @@ def assess(game, hosts):
 def require_clean(game, hosts):
     status = assess(game, hosts)
     if status['state'] == 'recoverable':
-        raise RuntimeError('Sessao interrompida. Feche o jogo e execute RECUPERAR-031.bat como administrador.')
+        raise RuntimeError('Sessao interrompida. Feche o jogo e execute RECUPERAR-032.bat como administrador.')
     if status['state'] != 'clean':
         raise RuntimeError('Integridade nao confirmada. Preserve o backup e execute DIAGNOSTICO.bat. Motivo: ' + status['reason'])
 

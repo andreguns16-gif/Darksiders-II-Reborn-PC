@@ -1,0 +1,32 @@
+REBORN v0.32 RECOVERY & POLISH — PRIVATE ALPHA
+
+Keep the validated v0.31 ZIP and folder. No changes to the gift protocol.
+Build in a separate development directory with Python 3.13, as a normal user:
+COMPILAR-032.bat. Eight test scripts run, including a child process that exits
+abruptly after preparing ONLY synthetic files in a temporary directory. No real
+hosts, game files or Steam data are used in that recovery test.
+
+Install: close game and Reborn, back up saves, disable v0.31 and restore Steam
+launch options, move the old folder elsewhere. Extract the compiled ZIP next to
+Darksiders2.exe. Run DIAGNOSTICO.bat (clean must be true), CONFIGURAR.bat (SIM once),
+and use the printed Steam launch command. Accept UAC each session. Use only a
+consenting friend and disposable item. No remote delivery. Close game normally.
+Send steam-reborn-test.txt and the newest send-validation-test-*.txt.
+
+Recovery: close the game and all Reborn processes. Run RECUPERAR-032.bat normally.
+If recoverable, confirm the dialog and UAC. The elevated recovery rechecks the
+files, then reports success only after restoration and clean-state verification.
+Wait for the result; run DIAGNOSTICO.bat before starting the game again. If blocked,
+keep the backup and seek support. No automatic game launch after recovery.
+If clean, no recovery or elevation is needed. Dialogs use Windows UI language
+(Portuguese or English); technical logs and CLI messages remain mixed language.
+Do not force a crash or power loss on the actual installation.
+
+Uninstall: close game, DESATIVAR.bat, restore previous Steam options, move Reborn
+out of the game. Keep private data and save backups. No auto-deletion.
+
+This is private research. Windows build and runtime of v0.32 are pending. UAC and
+consoles stay visible. The original EXE and hosts are still temporarily modified.
+Administrative component isolation, file IPC security, log organization, clean-PC
+validation, actual crash recovery, fully offline Steam, licensing and independent
+achievement validation remain release gates. Do not publish or distribute widely.

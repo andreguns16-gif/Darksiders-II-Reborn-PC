@@ -14,6 +14,7 @@ import probe
 from steam_entry_test import checked_command
 import release_config
 import recovery_guard
+import recovery_assist
 import runtime_support
 import tempfile
 
@@ -84,15 +85,19 @@ def mutex(name):
         kernel.CloseHandle(handle)
 
 
-def elevate(session):
+def elevate_args(args):
     shell = ctypes.windll.shell32.ShellExecuteW
     shell.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p,
                       ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_int]
     shell.restype = ctypes.c_void_p
-    params = subprocess.list2cmdline(invocation(['--worker', session.name])[1:])
+    params = subprocess.list2cmdline(invocation(args)[1:])
     result = shell(None, 'runas', sys.executable, params, str(ROOT), 1)
     if not result or result <= 32:
         raise RuntimeError('UAC denied or server could not start')
+
+
+def elevate(session):
+    elevate_args(['--worker',session.name])
 
 
 def worker(name):
@@ -139,7 +144,7 @@ def wrapper(args):
                 print(line, flush=True)
                 out.write(line + '\n'); out.flush()
             try:
-                log('STEAM_REBORN v0.31 experimental')
+                log('STEAM_REBORN v0.32 experimental')
                 recovery_guard.require_clean(ROOT.parent/'Darksiders2.exe',runtime_support.hosts_path())
                 command, cwd = checked_command(args, ROOT)
                 log('ORIGINAL_SHA256_OK; STEAM_COMMAND_OK')
@@ -185,7 +190,7 @@ def wrapper(args):
 
 def show_error(message):
     if os.name == 'nt':
-        ctypes.windll.user32.MessageBoxW(None, message + '\n\nConsulte os logs e DIAGNOSTICO.bat.', 'Reborn - atencao', 0x10)
+        recovery_assist.dialog('error', message)
 
 
 def main():
@@ -207,6 +212,10 @@ def main():
         report['clean']=report.get('clean',False) and report['recovery']['state']=='clean'
         print(json.dumps(report,indent=2))
         return 0
+    if sys.argv[1:] == ['--assist-recovery']:
+        game=ROOT.parent/'Darksiders2.exe'
+        hosts=runtime_support.hosts_path()
+        return recovery_assist.assist(game,hosts,recovery_guard.assess,probe.game_running,lambda:elevate_args(['--recover']))
     if sys.argv[1:] in (['--configure'],['--disable'],['--recover']):
         game=ROOT.parent/'Darksiders2.exe'
         hosts=runtime_support.hosts_path()
@@ -218,7 +227,9 @@ def main():
                 sys.argv=[sys.argv[0],'--restore','--exe',str(game)]
                 probe.main()
                 release_config.require_clean(game,hosts)
-                print('Recovery verified'); return 0
+                recovery_guard.require_clean(game,hosts)
+                print('Recovery verified')
+                recovery_assist.dialog('verified'); return 0
             recovery_guard.require_clean(game,hosts)
             if sys.argv[1]=='--disable':
                 release_config.disable(ROOT,game,hosts)
@@ -233,9 +244,11 @@ def main():
 
 
 if __name__ == '__main__':
+    requested_mode = sys.argv[1:]
     try:
         code = main()
     except (OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:
         print('Reborn: ' + str(exc), file=sys.stderr)
+        if requested_mode in (['--recover'],['--assist-recovery']): show_error(str(exc))
         code = 1
     raise SystemExit(code)
