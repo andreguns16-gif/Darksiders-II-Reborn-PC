@@ -203,3 +203,34 @@ def api_schema_test():
         print('PASS API metadata, fragmented POST, 100 Continue, news response, credential redaction and no mutation')
 
 if __name__=='__main__': api_schema_test()
+
+
+def inbox_read_test():
+    import protocol
+    logs=[]
+    target=b'/thqconnect/cloud/execute?version=1&platform=PC_STEAM&title=Darksiders2&ops=MAP_GET&docKeys=TomeGift&keys=&values=&profileNames=private-player&ticket=private-secret'
+    good=b'GET '+target+b' HTTP/1.1'
+    assert protocol.respond(good,b'',False,logs.append)==(200,b'[0,[[0,"{}",0,0,""]]]\n')
+    for bad in (good.replace(b'MAP_GET',b'MAP_SET'),good.replace(b'MAP_GET',b'SET'),good.replace(b'keys=&',b'keys=item&'),good.replace(b'version=1',b'version=2'),good.replace(b'PC_STEAM',b'PS3_PSN'),good.replace(b'private-player',b'a,b'),good.replace(b'GET ',b'POST ',1)):
+        assert protocol.respond(bad,b'',False,logs.append)[0]==503
+    assert not any('private-' in x for x in logs)
+    with tempfile.TemporaryDirectory() as td:
+        server,cert=probe.make_context(td)
+        client=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore',DeprecationWarning)
+            client.minimum_version=client.maximum_version=ssl.TLSVersion.TLSv1
+        client.set_ciphers(probe.CIPHERS); client.load_verify_locations(cafile=str(cert))
+        a,b=socket.socketpair(); observed=[]
+        def run():
+            with a: probe.serve_one(a,server,observed.append,http=True)
+        thread=threading.Thread(target=run); thread.start()
+        with client.wrap_socket(b,server_hostname=probe.DOMAIN) as c:
+            c.settimeout(5); c.sendall(good+b'\r\nHost: local\r\n\r\n')
+            answer=c.recv(4096); assert b'200 OK' in answer and b'[0,[[0,"{}",0,0,""]]]' in answer,answer
+        thread.join(10); assert not thread.is_alive()
+        assert any('HTTP_RESPONSE status=200 inbox_empty_experimental' in x for x in observed),observed
+        assert not any('private-' in x for x in observed)
+    print('PASS empty inbox over TLS, rejection of writes, non-empty keys and malformed profile, credential redaction')
+
+if __name__=='__main__': inbox_read_test()

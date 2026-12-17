@@ -1,4 +1,4 @@
-"""Bounded metadata extraction and experimental read-only news response.
+"""Bounded metadata extraction and experimental empty inbox/news responses.
 No credentials, identities, raw requests or arbitrary values are logged.
 """
 from urllib.parse import parse_qs
@@ -58,6 +58,22 @@ def respond(line,body,form,log):
     log('API_FIELDS known='+','.join(known)+' unknown_count='+str(len(set(q)-FIELDS)))
     if path==CLOUD:
         log('CLOUD_SCHEMA ops='+classify(q.get('ops',[]),OPS)+' docs='+classify(q.get('docKeys',[]),DOCS)+' platform='+classify(q.get('platform',[]),PLATFORMS)+' body_bytes='+str(len(body)))
+        if q.get('ops')==['MAP_GET'] and q.get('docKeys')==['TomeGift']:
+            # PC adaptation of documented PS3 positional version-1 empty-map reply.
+            # No identity is inferred from the untrusted profile parameter.
+            checks = {
+                'get': method==b'GET' and not body,
+                'version1': q.get('version')==['1'],
+                'platform_pc': q.get('platform')==['PC_STEAM'],
+                'title_ds2': q.get('title')==['Darksiders2'],
+                'blank_keys': q.get('keys')==[''],
+                'blank_values': q.get('values')==[''],
+                'single_profile': len(q.get('profileNames',[]))==1 and bool(q['profileNames'][0]) and ',' not in q['profileNames'][0],
+            }
+            log('INBOX_CHECK '+ ' '.join(k+'='+str(v) for k,v in checks.items()))
+            if all(checks.values()):
+                log('INBOX_EMPTY_EXPERIMENTAL no stored items; no identity validation; no writes')
+                return 200,json.dumps([0,[[0,'{}',0,0,'']]],separators=(',',':')).encode('ascii')+b'\n'
     if path==NEWS and method==b'GET':
         # PS3 version-1 format, experimental on PC. Empty announcements only.
         log('NEWS_SCHEMA version1='+str(q.get('version')==['1'])+' platform='+classify(q.get('platform',[]),PLATFORMS))

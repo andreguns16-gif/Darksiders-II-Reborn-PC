@@ -336,7 +336,7 @@ def probe_http(raw,tls,incoming,outgoing,log):
         drain()
     def reply(status,body):
         tls.write(protocol.response(status,body)); drain()
-        log(f'HTTP_RESPONSE status={status} '+('news_empty_experimental' if status==200 else 'diagnostic_only'))
+        log(f'HTTP_RESPONSE status={status} '+(('inbox_empty_experimental' if b'/thqconnect/cloud/execute' in (line or b'') else 'news_empty_experimental') if status==200 else 'diagnostic_only'))
     try:
         while time.monotonic()<deadline:
             raw.settimeout(max(.1,deadline-time.monotonic()))
@@ -442,7 +442,7 @@ def main():
     if os.name!='nt': raise SystemExit('Windows only (except module-level self-test)')
     if not ctypes.windll.shell32.IsUserAnAdmin(): raise SystemExit('Run TESTAR.bat or RESTAURAR.bat as administrator.')
     path=Path(os.environ['SystemRoot'])/'System32/drivers/etc/hosts'
-    logpath=ROOT/('api-schema-test-'+dt.datetime.now().strftime('%Y%m%d-%H%M%S')+'.txt')
+    logpath=ROOT/('inbox-read-test-'+dt.datetime.now().strftime('%Y%m%d-%H%M%S')+'.txt')
     def log(msg):
         line=f'[{dt.datetime.now():%H:%M:%S}] {msg}'
         print(line,flush=True)
@@ -460,7 +460,7 @@ def main():
     original=None
     swap_started=False
     copy_digest=None
-    log('DS2 v0.20 | API schema + experimental empty news | loopback | no auth or credential logging')
+    log('DS2 v0.21 | experimental empty inbox + news | loopback | no auth or credential logging')
     log('OPENSSL '+ssl.OPENSSL_VERSION)
     with tempfile.TemporaryDirectory(prefix='ds2-local-tls-') as folder:
         try:
@@ -541,6 +541,6 @@ def main():
             if swap_started:
                 try: restore_with_retry(original,log)
                 except Exception as exc: log(f'EXE_RESTORE_FAILED {exc}; close game and run RESTAURAR.bat; backup preserved')
-            log('END | read-only news experiment; no authentication or mailbox emulation')
+            log('END | read-only inbox/news experiment; no authentication or mailbox emulation')
 
 if __name__=='__main__': main()
