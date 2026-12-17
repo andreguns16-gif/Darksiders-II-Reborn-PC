@@ -3,6 +3,15 @@ No credentials, identities, raw requests or arbitrary values are logged.
 """
 from urllib.parse import parse_qs
 import json
+import base64
+import binascii
+import re
+import hashlib
+import os
+
+# Ephemeral keyed comparison only. Never log hashes or profile values.
+_RUN_KEY = os.urandom(32)
+_last_inbox = None
 
 MAX_HEADER=16384
 MAX_BODY=131072
@@ -44,7 +53,51 @@ def classify(values, allowed):
     return ','.join(sorted({t if t in allowed else '<other>' for t in tokens})) or '<absent>'
 
 
+def _single(q, name):
+    values = q.get(name, [])
+    return values[0] if len(values) == 1 else None
+
+
+def _tag(profile):
+    return hashlib.blake2b(profile.encode('utf-8'), key=_RUN_KEY, digest_size=32).digest()
+
+
+def profile_shape(profile):
+    if not profile: return 'absent'
+    if re.fullmatch(r'[0-9]{17}', profile): return 'decimal17'
+    match = re.fullmatch(r'/([a-zA-Z0-9_-]{1,32})/([^/]{1,128})', profile)
+    if not match: return 'other'
+    namespace = match.group(1).lower()
+    # Only known constant namespaces; never include raw user-supplied components.
+    ns = namespace if namespace in ('steam','pc','pc_steam','psn','thq','xbox') else 'other'
+    ident = match.group(2)
+    kind = 'decimal17' if re.fullmatch(r'[0-9]{17}',ident) else 'decimal' if ident.isascii() and ident.isdecimal() else 'hex' if re.fullmatch(r'[0-9a-fA-F]+',ident) else 'other'
+    return 'path_'+ns+'_'+kind
+
+
+def gift_schema(q, log):
+    profile,key,value = (_single(q,name) for name in ('profileNames','keys','values'))
+    same = 'unknown' if not profile or _last_inbox is None else str(_tag(profile)==_last_inbox)
+    decoded = None
+    if value and len(value) <= 65536:
+        try: decoded = base64.b64decode(value, validate=True)
+        except (ValueError,binascii.Error): pass
+    log('GIFT_SCHEMA version1='+str(q.get('version')==['1'])+
+        ' platform_pc='+str(q.get('platform')==['PC_STEAM'])+
+        ' title_ds2='+str(q.get('title')==['Darksiders2'])+
+        ' profile_shape='+profile_shape(profile)+
+        ' same_as_last_inbox='+same+
+        ' single_key='+str(key is not None and bool(key) and ',' not in key)+
+        ' key_chars='+str(len(key or ''))+
+        ' value_chars='+str(len(value or ''))+
+        ' base64_valid='+str(decoded is not None)+
+        ' decoded_bytes='+str(len(decoded) if decoded is not None else 0)+
+        ' bod_envelope='+str(decoded is not None and decoded.startswith(b'BOD\xfd')))
+    log('GIFT_WRITE_BLOCKED no item stored; no success response')
+
+
 def respond(line,body,form,log):
+    global _last_inbox
     method,target,version=line.split(b' ')
     path,_,query=target.partition(b'?')
     try:
@@ -58,6 +111,8 @@ def respond(line,body,form,log):
     log('API_FIELDS known='+','.join(known)+' unknown_count='+str(len(set(q)-FIELDS)))
     if path==CLOUD:
         log('CLOUD_SCHEMA ops='+classify(q.get('ops',[]),OPS)+' docs='+classify(q.get('docKeys',[]),DOCS)+' platform='+classify(q.get('platform',[]),PLATFORMS)+' body_bytes='+str(len(body)))
+        if q.get('ops')==['MAP_SET'] and q.get('docKeys')==['TomeGift']:
+            gift_schema(q,log)
         if q.get('ops')==['MAP_GET'] and q.get('docKeys')==['TomeGift']:
             # PC adaptation of documented PS3 positional version-1 empty-map reply.
             # No identity is inferred from the untrusted profile parameter.
@@ -72,6 +127,8 @@ def respond(line,body,form,log):
             }
             log('INBOX_CHECK '+ ' '.join(k+'='+str(v) for k,v in checks.items()))
             if all(checks.values()):
+                _last_inbox = _tag(q['profileNames'][0])
+                log('INBOX_PROFILE shape='+profile_shape(q['profileNames'][0]))
                 log('INBOX_EMPTY_EXPERIMENTAL no stored items; no identity validation; no writes')
                 return 200,json.dumps([0,[[0,'{}',0,0,'']]],separators=(',',':')).encode('ascii')+b'\n'
     if path==NEWS and method==b'GET':

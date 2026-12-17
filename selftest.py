@@ -234,3 +234,40 @@ def inbox_read_test():
     print('PASS empty inbox over TLS, rejection of writes, non-empty keys and malformed profile, credential redaction')
 
 if __name__=='__main__': inbox_read_test()
+
+
+def gift_schema_test():
+    import base64
+    from urllib.parse import urlencode
+    from mailbox_store import MailboxStore
+    import protocol
+    logs=[]
+    common={'version':'1','platform':'PC_STEAM','title':'Darksiders2','docKeys':'TomeGift'}
+    def call(**kw):
+        target=b'GET /thqconnect/cloud/execute?'+urlencode(common|kw).encode('ascii')+b' HTTP/1.1'
+        return protocol.respond(target,b'',False,logs.append)
+    profile1='/steam/76561198000000001'; profile2='/steam/76561198000000002'
+    secret='private-test-token'
+    payload=base64.b64encode(b'BOD\xfd'+b'private-fake-payload'*3).decode('ascii')
+    assert call(ops='MAP_GET',profileNames=profile1,keys='',values='',ticket=secret)[0]==200
+    assert call(ops='MAP_SET',profileNames=profile2,keys='private-item-key',values=payload,ticket=secret)[0]==503
+    assert any('same_as_last_inbox=False' in x and 'base64_valid=True' in x and 'bod_envelope=True' in x for x in logs),logs
+    assert call(ops='MAP_SET',profileNames=profile1,keys='private-item-key',values='not base64',ticket=secret)[0]==503
+    assert any('same_as_last_inbox=True' in x and 'base64_valid=False' in x for x in logs)
+    assert all(x not in '\n'.join(logs) for x in (profile1,profile2,secret,payload,'private-item-key'))
+    with tempfile.TemporaryDirectory() as td:
+        path=Path(td)/'prototype.sqlite3'
+        store=MailboxStore(path,{profile1,profile2})
+        assert store.add(profile1,profile2,'gift1',payload)
+        assert not store.add(profile1,profile2,'gift1',payload)
+        reopened=MailboxStore(path,{profile1,profile2})
+        assert len(reopened.read(profile2))==1 and not reopened.read(profile1)
+        assert reopened.read(profile2)[0][:3]==('gift1',payload,profile1)
+        for args in ((profile1,profile1,'gift2',payload),(profile1,'unapproved','gift2',payload),(profile1,profile2,'gift1',base64.b64encode(b'BOD\xfd'+b'x'*40).decode()),(profile1,profile2,'gift2','invalid')):
+            try: reopened.add(*args)
+            except ValueError: pass
+            else: raise AssertionError('invalid mutation accepted')
+        assert len(reopened.read(profile2))==1
+    print('PASS gift shape, privacy, blocked live write, offline SQLite persistence, duplicate and overwrite protection')
+
+if __name__=='__main__': gift_schema_test()

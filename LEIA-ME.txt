@@ -1,38 +1,31 @@
-Darksiders II Reborn PC v0.21 - Empty Inbox Read Experiment
+DARKSIDERS II REBORN PC — v0.22 / Gift Schema
+Windows 10/11 | Python 3.12/3.13
 
-Base: v0.20, com a configuracao TLS e DNS validada no jogo.
-Nesta versao, GET /thqconnect/cloud/execute com MAP_GET de TomeGift
-pode receber a resposta experimental de mapa vazio HTTP 200:
-[0,[[0,"{}",0,0,""]]]
-Formato documentado para PS3 (MIT):
-https://github.com/frrstgvmp/darksiders2-ps3-mail-server/blob/main/cloud_api.py
-Adaptacao independente para PC_STEAM; nao validada no jogo real.
-Exige version=1, title=Darksiders2, keys e values vazios, um unico
-profileNames. O log INBOX_CHECK informa apenas booleanos, sem valores
-privados. Caso algum requisito seja diferente no PC, retorna 503.
-Nao valida identidade nem representa uma caixa postal autenticada.
-Nao registra credenciais, nao armazena itens, nao aceita gravacoes.
-GET/SET/MAP_SET restantes e login continuam retornando 503.
-A resposta vazia de noticias da v0.20 foi preservada.
+Objetivo: identificar a estrutura da gravacao TomeGift MAP_SET sem
+registrar dados pessoais, credenciais, tickets Steam ou o item bruto.
+A caixa postal vazia e as noticias continuam funcionando como na v0.21.
+A gravacao ao vivo continua bloqueada (HTTP 503): ainda nao ha envio real.
+O prototipo SQLite mailbox_store.py e independente e nao e chamado pelo servidor.
+Nao ha autenticacao, entrega de itens ou alteracao de conquistas nesta versao.
 
-1. Feche o jogo. Extraia em nova pasta. Execute INSTALAR.bat.
-2. Faca backup dos saves antes de experimentar. Nao salve durante o teste.
-3. Execute TESTAR.bat como administrador e confirme SIM.
-4. Apos READY, abra pela Steam. Tente abrir Online Inbox. Nao envie
-   presentes, nem remova ou resgate itens. Aguarde cerca de um minuto.
-5. Feche o jogo, pressione Q e aguarde EXE_RESTORE_OK.
-6. Envie somente inbox-read-test-*.txt, apos revisar o arquivo.
+1. Feche o jogo e o SAM, caso esteja aberto. Faca backup dos saves.
+2. Extraia o ZIP em uma pasta nova. Execute INSTALAR.bat.
+3. Execute TESTAR.bat como administrador, confirme SIM e aguarde READY.
+4. Abra o jogo pela Steam, acesse Online Inbox e Add Gift.
+5. Se usar o envio experimental, use um item comum descartavel e um destinatario
+   que tenha concordado com o teste. Nao use itens valiosos.
+6. O erro de envio e esperado. Confirme se o item permaneceu no inventario.
+7. Feche o jogo, pressione Q e aguarde EXE_RESTORE_OK.
+8. Envie somente gift-schema-test-*.txt apos conferir seu conteudo.
 
-Se houver crash ou interrupcao, feche o jogo e execute RESTAURAR.bat
-como administrador. Preserve backups e journal se houver erro.
-O servidor esta restrito a loopback e nao deve ser exposto a rede.
-TLS 1.0 e CAs compactas RSA1024 sao apenas para compatibilidade legada.
-Nenhuma mudanca na confianca global do Windows. Nao encaminha trafego.
-SHA256 original:
-39fed14186c343fdf7f7d87b6fa779247a715347084d9e14a2708a0d7bf951b9
+O executavel esperado e D:\SteamLibrary\steamapps\common\Darksiders 2\Darksiders2.exe.
+A ferramenta usa a mesma substituicao temporaria de tres certificados e
+redirecionamento local da v0.21, com backup verificado. Nao instala CA no Windows.
+Se a restauracao falhar, feche o jogo e rode RESTAURAR.bat como administrador.
+Nao apague o backup. Nao exponha as portas na rede.
 
-Testado em Linux: compilacao Python, TLS simulado, resposta de caixa
-vazia, rejeicao de escritas, parametros incorretos, logs sem valores
-privados, testes anteriores de HTTP, TLS, certificados e restauracao.
-Nao testado no Windows nem no jogo real. A resposta HTTP 200 nao prova
-que o cliente interpretou a resposta, nem que a caixa postal foi restaurada.
+GIFT_SCHEMA informa o formato do perfil (nao seu valor), se coincide com a
+ultima consulta, tamanho da chave e do valor, validade Base64 e marcador BOD.
+GIFT_WRITE_BLOCKED e esperado. Nao confunda com envio bem-sucedido.
+
+selftest.py: testes em ambiente simulado; a integracao Windows/jogo nao foi testada.
