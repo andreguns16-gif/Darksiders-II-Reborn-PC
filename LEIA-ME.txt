@@ -1,8 +1,9 @@
-DS2 Reborn PC v0.9 - native TCP owner diagnostic
-1. Close the game; keep Steam open. Extract this ZIP to a new folder and run INSTALAR.bat.
-2. Run TESTAR.bat as administrator. Supply original Darksiders2.exe path.
-3. After READY, open Darksiders2-Reborn.exe using Explorer in the game folder as a normal user. Do not rename or overwrite the original. If the Steam launcher opens the original, this is a useful diagnostic.
-4. Try Serpent Tome; close the game before pressing Q. Send owner-test-*.txt.
-5. If forcibly interrupted, run RESTAURAR.bat as administrator; after closing the game delete ONLY Darksiders2-Reborn.exe manually if still present. Never delete Darksiders2.exe.
+DS2 Reborn PC v0.10 - temporary executable swap
+1. Feche o jogo, mantenha Steam aberta. Extraia em pasta nova. Execute INSTALAR.bat.
+2. TESTAR.bat como administrador. Informe caminho de Darksiders2.exe e confirme SIM.
+3. Apos READY, abra o jogo normalmente pela Steam. Teste Serpent Tome.
+4. Feche o jogo antes de Q. Envie swap-test-*.txt. Limite automatico de 600 s.
+5. Se houver interrupcao, EXE_RESTORE_FAILED ou jogo ainda aberto no fim, feche o jogo, execute RESTAURAR.bat como administrador e informe o mesmo caminho. Confirme EXE_RESTORE_OK. Nao apague o backup .bak. Se houver problema, Steam Verificar integridade pode recuperar os arquivos originais.
+6. Nao verifique integridade ou atualize o jogo durante o teste. Nao use para jogar normalmente.
 
-v0.9 uses GetExtendedTcpTable and QueryFullProcessImageNameW to identify the socket owner without netstat/tasklist delay. TLS is attempted only for the expected exact copy path and SHA256. No Steam settings, tickets, API requests or achievement functions are touched. Two embedded public server certificates are replaced in a temporary copy as in v0.8. Hosts change is limited to the GDS domain, restored normally; no system trust store changes. TLS 1.0 and temporary RSA1024 certificate are for loopback diagnostic only, not ordinary play. The Windows native API and game launch are not tested on Windows by the author; binary TCP table parser tested against synthetic rows.
+Apenas dois certificados publicos incorporados sao substituidos temporariamente. SHA256 original obrigatorio. Backup e journal no diretorio do jogo, troca atomica, restauracao por hash. Se o executavel mudar de forma inesperada, nao sera sobrescrito. Hosts: apenas dominio GDS, restauracao ao sair. TLS 1.0 e certificado RSA1024 temporario apenas em loopback. Nenhuma alteracao no repositorio de certificados do Windows, Steam, autenticacao ou conquistas. Nenhum dado HTTP lido ou enviado. Windows e jogo real ainda nao testados pelo autor.

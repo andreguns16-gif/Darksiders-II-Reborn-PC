@@ -1,6 +1,7 @@
 import argparse
 import ctypes
 import hashlib
+import json
 import datetime as dt
 import os
 from pathlib import Path
@@ -14,7 +15,7 @@ import time
 import warnings
 
 DOMAIN = 'ds2.gds.thqconnect.com'
-MARKER = b'# DS2-REBORN-V09-LOCAL-PROBE'
+MARKER = b'# DS2-REBORN-V010-LOCAL-PROBE'
 BLOCK = b'\r\n127.0.0.1 ds2.gds.thqconnect.com ds2.gds.thqconnect.com. ' + MARKER + b'\r\n'
 CIPHERS = 'ECDHE-RSA-AES256-SHA:ECDHE-RSA-AES128-SHA:AES256-SHA:AES128-SHA:@SECLEVEL=0'
 ROOT = Path(__file__).resolve().parent
@@ -68,15 +69,15 @@ def flush():
 def restore(path, log):
     data = path.read_bytes()
     if BLOCK in data:
-        path.write_bytes(data.replace(BLOCK,b'',1)); flush(); log('RESTORE_OK: removed exact v0.9 block')
+        path.write_bytes(data.replace(BLOCK,b'',1)); flush(); log('RESTORE_OK: removed exact v0.10 block')
     elif MARKER in data:
-        raise RuntimeError('Edited marker: remove only the v0.9 line manually.')
-    else: log('RESTORE: no v0.9 block')
+        raise RuntimeError('Edited marker: remove only the v0.10 line manually.')
+    else: log('RESTORE: no v0.10 block')
 
 def install(path):
     data = path.read_bytes()
     if b'\x00' in data: raise RuntimeError('Unsupported hosts encoding')
-    if MARKER in data: raise RuntimeError('Old v0.9 block: run RESTAURAR.bat first')
+    if MARKER in data: raise RuntimeError('Old v0.10 block: run RESTAURAR.bat first')
     for line in data.splitlines():
         words = line.split(b'#',1)[0].lower().split()
         if any(w.rstrip(b'.') == DOMAIN.encode() for w in words[1:]):
@@ -131,8 +132,59 @@ def image_path(pid):
 def same_path(a,b):
     return os.path.normcase(os.path.realpath(a))==os.path.normcase(os.path.realpath(b))
 
-def owner_is_game(peerport,localport,original,copy,digest,log):
-    # Never accept an unverified process; distinguish original from copy.
+def digest_file(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def backup_path(original):
+    return original.with_name(original.name + '.reborn-v010-original.bak')
+
+def journal_path(original):
+    return original.with_name(original.name + '.reborn-v010.json')
+
+def atomic_write(path,data):
+    fd,tmp=tempfile.mkstemp(prefix='.ds2-reborn-',dir=path.parent)
+    try:
+        with os.fdopen(fd,'wb') as f:
+            f.write(data); f.flush(); os.fsync(f.fileno())
+        os.replace(tmp,path)
+    finally:
+        if os.path.exists(tmp): os.unlink(tmp)
+
+def swap_exe(original,data,patched,log):
+    backup,journal=backup_path(original),journal_path(original)
+    if backup.exists() or journal.exists(): raise RuntimeError('Backup or journal exists: use RESTAURAR.bat first')
+    if digest_file(original)!=EXPECTED: raise RuntimeError('Original changed; swap refused')
+    patched_hash=hashlib.sha256(patched).hexdigest()
+    with backup.open('xb') as f:
+        f.write(data); f.flush(); os.fsync(f.fileno())
+    if digest_file(backup)!=EXPECTED: raise RuntimeError('Backup verification failed; original untouched')
+    with journal.open('x',encoding='utf-8') as f:
+        json.dump({'patched_sha256':patched_hash},f); f.flush(); os.fsync(f.fileno())
+    log('BACKUP_VERIFIED '+EXPECTED)
+    atomic_write(original,patched)
+    if digest_file(original)!=patched_hash: raise RuntimeError('Swap verification failed')
+    log('SWAP_OK '+patched_hash)
+    return patched_hash
+
+def restore_exe(original,log):
+    backup,journal=backup_path(original),journal_path(original)
+    if not backup.exists():
+        if journal.exists(): raise RuntimeError('Journal exists but backup is missing; use Steam Verify Integrity')
+        log('EXE_RESTORE: no v0.10 backup'); return
+    if digest_file(backup)!=EXPECTED: raise RuntimeError('Backup hash mismatch; files preserved')
+    current=digest_file(original) if original.exists() else None
+    if current!=EXPECTED:
+        if current is not None:
+            if not journal.exists(): raise RuntimeError('No journal; refusing to overwrite unknown executable')
+            if current!=json.loads(journal.read_text(encoding='utf-8'))['patched_sha256']:
+                raise RuntimeError('Executable changed independently; refusing to overwrite; backup preserved')
+        atomic_write(original,backup.read_bytes())
+    if digest_file(original)!=EXPECTED: raise RuntimeError('Restoration verification failed')
+    if journal.exists(): journal.unlink()
+    backup.unlink()
+    log('EXE_RESTORE_OK '+EXPECTED)
+
+def owner_is_game(peerport,localport,original,digest,log):
     for _ in range(5):
         try: pids=parse_tcp_table(tcp_table(),peerport,localport)
         except (OSError,RuntimeError) as exc:
@@ -143,13 +195,12 @@ def owner_is_game(peerport,localport,original,copy,digest,log):
             pid=pids[0]; path=image_path(pid)
             if path is None:
                 log(f'OWNER_PATH_UNAVAILABLE pid={pid}'); return False
-            if same_path(path,original):
-                log(f'OWNER_ORIGINAL pid={pid} name=Darksiders2.exe; TLS not attempted'); return False
-            if same_path(path,copy):
-                if hashlib.sha256(copy.read_bytes()).hexdigest()!=digest:
-                    log('OWNER_COPY_HASH_MISMATCH'); return False
-                log(f'OWNER_COPY_VERIFIED pid={pid} name=Darksiders2-Reborn.exe'); return True
-            log(f'OWNER_OTHER pid={pid}; TLS not attempted'); return False
+            if not same_path(path,original):
+                log(f'OWNER_OTHER pid={pid}; TLS not attempted'); return False
+            actual=digest_file(original)
+            if actual!=digest:
+                log('OWNER_ORIGINAL_OR_CHANGED; TLS not attempted'); return False
+            log(f'OWNER_PATCHED_VERIFIED pid={pid} name=Darksiders2.exe'); return True
         time.sleep(.05)
     log('OWNER_TCP_ROW_NOT_FOUND'); return False
 
@@ -169,17 +220,25 @@ def main():
     if os.name!='nt': raise SystemExit('Windows only (except module-level self-test)')
     if not ctypes.windll.shell32.IsUserAnAdmin(): raise SystemExit('Run TESTAR.bat or RESTAURAR.bat as administrator.')
     path=Path(os.environ['SystemRoot'])/'System32/drivers/etc/hosts'
-    logpath=ROOT/('owner-test-'+dt.datetime.now().strftime('%Y%m%d-%H%M%S')+'.txt')
+    logpath=ROOT/('swap-test-'+dt.datetime.now().strftime('%Y%m%d-%H%M%S')+'.txt')
     def log(msg):
         line=f'[{dt.datetime.now():%H:%M:%S}] {msg}'
         print(line,flush=True)
         with logpath.open('a',encoding='utf-8') as f: f.write(line+'\n')
-    if args.restore: restore(path,log); return
+    if args.restore:
+        try: restore(path,log)
+        except Exception as exc: log(f'HOSTS_RESTORE_FAILED {exc}')
+        original=Path(input('Cole o caminho completo de Darksiders2.exe: ').strip().strip(chr(34)))
+        if original.name.lower()!='darksiders2.exe': raise SystemExit('Nome invalido')
+        try: restore_exe(original,log)
+        except Exception as exc: log(f'EXE_RESTORE_FAILED {exc}; backup preservado')
+        return
     import msvcrt
     added=False
-    copy_path=None
+    original=None
+    swap_started=False
     copy_digest=None
-    log('DS2 v0.9 | certificate-only copy + native TCP owner diagnostic | TLS loopback only | no HTTP or auth')
+    log('DS2 v0.10 | temporary executable swap + native TCP owner diagnostic | TLS loopback only | no HTTP or auth')
     log('OPENSSL '+ssl.OPENSSL_VERSION)
     with tempfile.TemporaryDirectory(prefix='ds2-local-tls-') as folder:
         try:
@@ -190,13 +249,10 @@ def main():
             data=original.read_bytes()
             if hashlib.sha256(data).hexdigest()!=EXPECTED: raise RuntimeError('SHA256 diferente da v0.7; nenhuma copia criada')
             patched=patch_slots(data,certfile.read_bytes())
-            dest=original.with_name('Darksiders2-Reborn.exe')
-            with dest.open('xb') as f: f.write(patched)
-            copy_path=dest
-            copy_digest=hashlib.sha256(patched).hexdigest()
-            log('COPY_CREATED Darksiders2-Reborn.exe; original preserved')
-            log('COPY_SHA256 '+copy_digest)
-            print('Abra a copia nesta pasta quando aparecer READY:',dest,flush=True)
+            if backup_path(original).exists() or journal_path(original).exists(): raise RuntimeError('Backup or journal exists; run RESTAURAR.bat')
+            if input('Jogo fechado? Digite SIM para autorizar a troca temporaria: ').strip().upper()!='SIM': raise RuntimeError('Cancelled')
+            swap_started=True
+            copy_digest=swap_exe(original,data,patched,log)
             with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as listener:
                 listener.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
                 listener.bind(('127.0.0.1',443)); listener.listen(4)
@@ -205,16 +261,16 @@ def main():
                 for name in (DOMAIN,DOMAIN+'.'):
                     resolved=socket.getaddrinfo(name,443,socket.AF_INET,socket.SOCK_STREAM)
                     if {x[4][0] for x in resolved}!={'127.0.0.1'}: raise RuntimeError('GDS does not resolve exclusively to loopback')
-                log('READY | Steam open; start Darksiders2-Reborn.exe directly, not Play in Steam. Close game before Q. Auto-stop 240s')
-                deadline=time.monotonic()+240
+                log('READY | start via Steam normally. Close game before Q. Auto-stop 600s')
+                deadline=time.monotonic()+600
                 while time.monotonic()<deadline:
                     if msvcrt.kbhit() and msvcrt.getwch().lower()=='q': break
                     if not select.select([listener],[],[],0.2)[0]: continue
                     raw,peer=listener.accept()
                     with raw:
                         log(f'TCP_INCOMING peerPort={peer[1]}')
-                        if not owner_is_game(peer[1],443,original,dest,copy_digest,log): continue
-                        log('TCP_ACCEPT owner=Darksiders2-Reborn.exe')
+                        if not owner_is_game(peer[1],443,original,copy_digest,log): continue
+                        log('TCP_ACCEPT owner=Darksiders2.exe (patched)')
                         serve_one(raw,ctx,log)
         except KeyboardInterrupt: log('STOP requested')
         except Exception as exc: log(f'ERROR {type(exc).__name__}: {exc}')
@@ -222,12 +278,9 @@ def main():
             if added:
                 try: restore(path,log)
                 except Exception as exc: log(f'RESTORE_FAILED {exc}; run RESTAURAR.bat')
-            if copy_path is not None:
-                try:
-                    if hashlib.sha256(copy_path.read_bytes()).hexdigest()==copy_digest:
-                        copy_path.unlink(); log('COPY_REMOVED')
-                    else: log('COPY_CHANGED: remove manually after closing game')
-                except OSError: log('COPY_LEFT: close game and delete Darksiders2-Reborn.exe manually')
+            if swap_started:
+                try: restore_exe(original,log)
+                except Exception as exc: log(f'EXE_RESTORE_FAILED {exc}; close game and run RESTAURAR.bat; backup preserved')
             log('END | no application data exchanged by probe')
 
 if __name__=='__main__': main()
