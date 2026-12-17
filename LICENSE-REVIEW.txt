@@ -1,11 +1,32 @@
-Private research build; NOT cleared for redistribution.
+PRIVATE RC1 — preliminary license and security review, 2026-12-17.
+NOT cleared for redistribution.
 
-The build gathers package metadata and license/notice files from installed
-Python distributions. Some packages are build-only and some runtime notices
-may not be included in dist-info. Review inventory against actual bundled DLLs,
-CPython and its bundled libraries, OpenSSL, PyInstaller's bootloader and
-exception, cryptography and transitive dependencies, and project provenance.
-Consult repository credits and upstream license terms before distribution.
-Do not distribute the proprietary Darksiders II executable, game assets, user
-saves, certificates, local mailbox data or private logs. No rights in the game
-or its trademarks are granted by this alpha. A hash manifest is not a signature.
+PyInstaller: GPL-2.0-or-later with bootloader exception; some files Apache-2.0.
+https://github.com/pyinstaller/pyinstaller/blob/develop/doc/license.rst
+cryptography 46.0.4: Apache-2.0 OR BSD-3-Clause.
+https://pypi.org/project/cryptography/46.0.4/
+CPython: retain applicable PSF license/copyright and bundled notices.
+https://opensource.org/license/Python-2.0
+Actual Windows payload: inspect all included CPython, OpenSSL, SQLite,
+cryptography, runtime DLLs, notices and transitive dependencies. Build collects
+license metadata and supplied notices, but this is not proof of completeness.
+cryptography 46.0.4 is pinned for reproducibility of the private baseline; a
+newer 46.0.7 documents a buffer handling security fix. Review advisories and
+update/test dependencies before release. Do not infer the deployed OpenSSL
+version from Python ssl alone; cryptography may bundle its own version.
+https://cryptography.io/en/stable/changelog/
+
+Project provenance: credit frrstgvmp/darksiders2-ps3-mail-server and
+adamstark1/Darksiders2-Reborn-PS3. Their license terms could not be verified
+in public web retrieval; determine exact referenced revisions, licenses and
+whether code was copied or only protocol observations used. Obtain permission
+where needed; select project license only after provenance is established.
+No rights in proprietary game assets, binaries or trademarks are granted.
+Do not include game EXEs, private logs, database, saves or certificates.
+
+Public release remains blocked: elevated worker and dependencies are in a
+user-writable location, and session JSON is not authenticated IPC. Package
+hashes are not signatures or protection against same-user tampering. Require
+an OS-protected administrative installation and a reviewed IPC design, then
+verify recovery on Windows and independent clean-PC achievement unlock.
+No changes to legacy TLS or the validated runtime engine in this RC.

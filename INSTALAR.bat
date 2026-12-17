@@ -1,13 +1,12 @@
 @echo off
-cd /d "%~dp0"
-py -3 -m venv .venv
+setlocal
+cd /d "%~dp0" || goto fail
+if not exist Reborn.exe goto fail
+call RUN-REBORN.bat --install
 if errorlevel 1 goto fail
-.venv\Scripts\python.exe -m pip install cryptography
-if errorlevel 1 goto fail
-echo Pronto. Feche o jogo e execute TESTAR.bat como administrador.
 pause
 exit /b 0
 :fail
-echo Falha. Instale Python 3.12 ou 3.13 oficial com o launcher py e tente novamente.
+echo Install not completed. Use the full compiled ZIP; keep all backups.
 pause
 exit /b 1

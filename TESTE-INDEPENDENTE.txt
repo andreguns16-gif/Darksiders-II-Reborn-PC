@@ -1,0 +1,19 @@
+PRIVATE RC1 - TEST CHECKLIST (do not circulate publicly)
+Only after security/licensing clearance: consenting independent tester,
+clean supported Windows/Steam installation, no separate Python and an account
+that has never unlocked Pay It Forward. Do not remove/reset an achievement.
+Record pass/fail and screenshots with account names redacted. No credentials,
+Steam IDs, database, saves, raw logs or game executable in public reports.
+
+[ ] Original 2012 AppID 50650; exact supported EXE; save backed up.
+[ ] Steam achievement initially locked (normal account, no achievement tools).
+[ ] INSTALAR.bat verifies package and consent; previous launch options saved.
+[ ] Steam launch: no CMD, UAC visible, game works normally.
+[ ] Disposable item sent via Tome to consenting friend; local-only result.
+[ ] Pay It Forward unlocked by game (not a direct achievement API call).
+[ ] Close game; original hash and hosts restoration verified.
+[ ] DESINSTALAR.bat succeeds; prior Steam options restored; folder moved out.
+[ ] Original game starts without Reborn or UAC; save still opens.
+[ ] Recovery clean-state dialog tested separately; interruption only in fixture.
+
+No assumption that BFA will unlock or that the original online service is restored.

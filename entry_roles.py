@@ -7,7 +7,7 @@ def allowed(role, args):
     if args == ['--check']:
         return role in ('steam','cli','admin')
     if role == 'cli':
-        return args in (['--status'], ['--configure'], ['--disable'], ['--assist-recovery'], ['--logs'], ['--verify-package'])
+        return args in (['--status'], ['--configure'], ['--disable'], ['--assist-recovery'], ['--logs'], ['--verify-package'], ['--install'], ['--uninstall'])
     if role == 'admin':
         return args == ['--recover'] or (len(args)==2 and args[0]=='--worker' and re.fullmatch(r'[0-9a-f]{32}',args[1]) is not None)
     if role == 'steam':

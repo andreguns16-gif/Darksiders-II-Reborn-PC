@@ -13,6 +13,7 @@ import uuid
 import probe
 from steam_entry_test import checked_command
 import release_config
+import release_flow
 import recovery_guard
 import recovery_assist
 import entry_roles
@@ -247,7 +248,7 @@ def main():
         game=ROOT.parent/'Darksiders2.exe'
         hosts=runtime_support.hosts_path()
         return recovery_assist.assist(game,hosts,recovery_guard.assess,probe.game_running,lambda:elevate_args(['--recover']))
-    if sys.argv[1:] in (['--configure'],['--disable'],['--recover']):
+    if sys.argv[1:] in (['--configure'],['--disable'],['--recover'],['--install'],['--uninstall']):
         game=ROOT.parent/'Darksiders2.exe'
         hosts=runtime_support.hosts_path()
         with mutex(r'Local\DS2-Reborn-SteamEntry'), mutex(r'Local\DS2-Reborn-Portable'):
@@ -264,6 +265,10 @@ def main():
                 print('Recovery verified')
                 recovery_assist.dialog('verified'); return 0
             recovery_guard.require_clean(game,hosts)
+            if sys.argv[1]=='--install' or (sys.argv[1]=='--configure' and getattr(sys,'frozen',False)):
+                return release_flow.install(ROOT,game,hosts,steam_invocation())
+            if sys.argv[1]=='--uninstall':
+                return release_flow.uninstall(ROOT,game,hosts)
             if sys.argv[1]=='--disable':
                 release_config.disable(ROOT,game,hosts)
                 print('Consent removed. Restore Steam launch options, then move Reborn out of game folder. Keep saves and local data.'); return 0

@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import probe
 
-VERSION = '0.33-alpha'
+VERSION = '0.35-rc1'
 NAME = 'reborn-consent.json'
 
 def consent_record(game):
@@ -28,8 +28,9 @@ def require_clean(game, hosts):
 
 def enable(root, game, hosts, ask=input):
     require_clean(game,hosts)
-    print('Reborn v0.33: modifies three certificate slots and hosts temporarily. No remote delivery. The game can consume the item. Use a consenting friend and disposable item; back up your save. UAC remains required each session.')
-    if ask('To authorize this installation, type SIM: ').strip().upper()!='SIM':
+    print('Reborn v0.35 RC1 (runtime v0.33): modifies three certificate slots and hosts temporarily. No remote delivery. The game can consume the item. Use a consenting friend and disposable item; back up your save. UAC remains required each session.')
+    print('PT-BR: altera certificados do EXE e hosts temporariamente; sem entrega remota. Use item descartavel, amigo que consentiu e backup do save. UAC a cada sessao.')
+    if ask('Para autorizar / To authorize, type SIM or YES: ').strip().upper() not in ('SIM','YES'):
         return False
     with tempfile.NamedTemporaryFile(mode='w',encoding='utf-8',dir=root,delete=False) as f:
         tmp=Path(f.name)

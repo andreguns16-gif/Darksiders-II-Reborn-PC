@@ -3,7 +3,7 @@ setlocal
 cd /d "%~dp0" || goto fail
 if exist Reborn.exe goto binary
 if not exist .venv\Scripts\python.exe (
-  echo Python environment missing. Build with COMPILAR-033.bat or run INSTALAR.bat for source mode.
+  echo Python environment missing. Build with COMPILAR-035.bat.
   exit /b 2
 )
 ".venv\Scripts\python.exe" cli_entry.py %*
