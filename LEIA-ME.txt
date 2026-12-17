@@ -1,18 +1,39 @@
-DS2 Reborn PC v0.17 - DNS Discovery
+Darksiders II Reborn PC v0.18 - PC API Probe
 
-1. Feche o jogo e extraia todos os arquivos em uma pasta propria.
-2. Execute MONITORAR.bat como administrador. Se solicitado, digite SIM.
-3. Apos READY, abra o jogo original pela Steam, acesse o Serpent Tome.
-4. Feche o jogo, pressione Q na janela do monitor. Envie dns-discovery-*.txt.
+Diagnostico experimental. Nao implementa autenticacao, presentes ou conquistas.
+Mantem a troca temporaria da raiz CA validada nas v0.14-v0.16. Nao instala
+certificados no Windows ou altera Steam/conquistas. TLS 1.0 apenas local.
+Escuta 127.0.0.1:443 e :8443. Redireciona exclusivamente os tres nomes
+confirmados pelo relatorio DNS da v0.17, incluindo variantes com ponto final:
+ ds2.gds.thqconnect.com
+ thqc-darksiders2-pc.thqconnect.com
+ thqcapp01iadcac.thqconnect.com
+Usa uma raiz local temporaria e certificados distintos para GDS e PC.
+Nao solicita certificados de cliente. Nao encaminha trafego para terceiros.
 
-Sem Python, sem alteracoes ao executavel, hosts, servidores DNS, firewall ou certificados.
-O canal de eventos DNS do Windows pode ser ativado temporariamente com seu consentimento.
-O Windows registra consultas DNS do sistema nesse canal enquanto ativo. O relatorio exporta
-apenas nomes do dominio thqconnect.com, tipos/status numericos e respostas filtradas.
-O script nao apaga eventos do Windows. Fechar a janela abruptamente pode deixar o canal
-ativado; nesse caso execute RESTAURAR.bat na mesma pasta como administrador.
-Se o canal ja estava ativo, ele continua ativo. Nao compartilhe o log bruto do Windows.
-Evento PID pode identificar o servico DNS, nao necessariamente o jogo. Ausencia de eventos
-nao prova ausencia de consultas: pode haver cache, resolucao propria ou IP direto.
-Tipo 1=A; 28=AAAA; 33=SRV; 5=CNAME. Nao ha emulacao ou envio de presentes nesta versao.
-O script nao foi executado no Windows neste ambiente de desenvolvimento.
+1. Feche o jogo e mantenha a Steam aberta. Extraia em pasta nova.
+2. Execute INSTALAR.bat (Python 3.12/3.13 com py e cryptography).
+3. Execute TESTAR.bat como administrador e confirme SIM.
+4. Quando READY aparecer, inicie o jogo pela Steam e tente Serpent Tome.
+5. Mesmo que SESSION_END apareca, continue por cerca de um minuto.
+6. Feche o jogo, pressione Q; aguarde EXE_RESTORE_OK.
+7. Revise e envie pc-api-probe-*.txt.
+
+Cada SESSION_BEGIN informa a porta. TLS_OK indica negociacao concluida;
+TLS_ERROR indica falha. HTTP_REQUEST mostra somente metodo, versao, rota
+reconhecida e presenca de query; segmentos desconhecidos sao omitidos.
+APP_SUMMARY informa contagens, nunca conteudo. Nao grava valores de query,
+cabecalhos, cookies, tickets, corpos ou chaves nos relatorios. A resposta
+HTTP 503 e intencional; nao autentica, nao concede acesso, nao emula API.
+O monitor pode perder conexoes breves. Sessoes sao atendidas em sequencia.
+
+A ferramenta modifica temporariamente o executavel e o arquivo hosts.
+Se interrompida, feche o jogo e execute RESTAURAR.bat DESTA versao como
+administrador. Nao apague backups ou journal. Se falhar, preserve-os.
+SHA256 original esperado:
+39fed14186c343fdf7f7d87b6fa779247a715347084d9e14a2708a0d7bf951b9
+Nao abra o jogo enquanto a restauracao estiver pendente. Pode ocorrer crash.
+
+Testes locais: TLS aceito/rejeitado; certificados para os tres nomes; HTTP
+503 e redacao; encerramento TLS/TCP; filtro IP; restauracao simulada de
+executavel e hosts, incluindo bloco legado. Windows real nao testado.
