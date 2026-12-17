@@ -1,17 +1,18 @@
-DS2 Reborn PC v0.6 - Legacy TLS diagnostic
+Darksiders II Reborn PC v0.7 - Certificate Discovery
 
-1. Instale Python oficial 3.12 ou 3.13 (https://www.python.org/downloads/windows/), com launcher py.
-2. Extraia o ZIP. Rode INSTALAR.bat normalmente (sem administrador). Ele cria um ambiente virtual local e instala cryptography via pip.
-3. Feche o Darksiders II. Rode TESTAR.bat como administrador.
-4. Quando READY aparecer, abra o jogo pela Steam e tente acessar Serpent Tome.
-5. Pressione Q no terminal. Envie legacy-tls-*.txt.
+Diagnostico somente leitura. Nao altera executavel, DNS, certificados do
+Windows ou Steam. Nao abre conexoes de rede (a instalacao da dependencia
+cryptography usa pip). Nao precisa de administrador nem do jogo aberto.
 
-O teste escuta apenas 127.0.0.1:443; aceita TLS 1.0 apenas neste processo.
-Nao altera politicas TLS do Windows nem instala certificados confiaveis.
-O certificado e a chave sao gerados em arquivos temporarios e removidos na saida normal.
-Nao le HTTP, nao pede ou grava tickets Steam, nao desbloqueia conquistas.
-Altera temporariamente hosts para o dominio GDS e limpa cache DNS.
-Se interromper a janela, execute RESTAURAR.bat como administrador. Se necessario, remova apenas a linha marcada DS2-REBORN-V06-LOCAL-PROBE no hosts do Windows.
-Nao compartilhe arquivos temporarios de certificado/chave. Nao use este servidor na rede ou na internet.
-TLS_OK significa negociacao concluida; TLSV1_ALERT_UNKNOWN_CA sugere rejeicao do certificado; outros erros precisam ser interpretados.
-Windows ainda nao testado. O teste usa certificado local nao confiavel, portanto uma rejeicao e esperada se o cliente validar a cadeia.
+1. Steam > Darksiders II > Gerenciar > Explorar arquivos locais.
+2. Extraia este ZIP em uma pasta separada do jogo.
+3. Execute INSTALAR.bat (Python 3.12/3.13 recomendado, com launcher py).
+4. Execute ANALISAR.bat e cole o caminho completo de Darksiders2.exe.
+   Alternativamente, arraste Darksiders2.exe sobre ANALISAR.bat.
+5. Revise e envie certificados-*.txt, gerado na pasta da ferramenta.
+
+O relatorio contem metadados de certificados X.509 publicos, offsets,
+hash do executavel e referencias textuais. Nao exporta chaves privadas,
+tickets Steam, arquivos de save ou dados de rede. A busca DER usa uma
+heuristica e pode nao encontrar certificados codificados/comprimidos.
+A presenca de um certificado nao comprova que ele e usado pelo jogo.
