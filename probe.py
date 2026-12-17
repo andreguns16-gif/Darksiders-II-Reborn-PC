@@ -1,4 +1,5 @@
 import argparse
+import protocol
 import ctypes
 import csv
 import hashlib
@@ -324,42 +325,54 @@ def request_metadata(line):
     return f'HTTP_REQUEST method={method.decode()} path={safe_path} version={version.decode()} query_present={bool(sep)}'
 
 def probe_http(raw,tls,incoming,outgoing,log):
-    # The first GDS socket may only be a connectivity check. Never log raw data.
     deadline=time.monotonic()+15
     buf=bytearray(); clear_count=0; wire_count=0
+    header=None; line=None; length=0; form=False
     def drain():
         while outgoing.pending: raw.sendall(outgoing.read())
     def close_reply():
         try: tls.unwrap()
         except (ssl.SSLWantReadError,ssl.SSLWantWriteError,ssl.SSLZeroReturnError): pass
         drain()
+    def reply(status,body):
+        tls.write(protocol.response(status,body)); drain()
+        log(f'HTTP_RESPONSE status={status} '+('news_empty_experimental' if status==200 else 'diagnostic_only'))
     try:
-        while time.monotonic()<deadline and len(buf)<8192:
+        while time.monotonic()<deadline:
             raw.settimeout(max(.1,deadline-time.monotonic()))
             try:
                 data=tls.read(4096)
                 if not data:
                     log('APP_TLS_CLOSE_NOTIFY'); close_reply(); return False
                 clear_count+=len(data); buf.extend(data)
-                if b'\r\n' not in buf: continue
-                line=bytes(buf.split(b'\r\n',1)[0]); buf.clear()
-                info=request_metadata(line)
-                del line,data
-                if info is None:
-                    log('APP_UNRECOGNIZED_LINE (content not logged)'); return False
-                log(info)
-                tls.write(b'HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'); drain()
-                log('HTTP_RESPONSE status=503 diagnostic_only')
-                return True
+                if header is None:
+                    end=buf.find(b'\r\n\r\n')
+                    if end<0:
+                        if len(buf)>protocol.MAX_HEADER: log('APP_HEADER_LIMIT'); return False
+                        continue
+                    if end>protocol.MAX_HEADER: log('APP_HEADER_LIMIT'); return False
+                    header=bytes(buf[:end]); del buf[:end+4]
+                    line=header.split(b'\r\n',1)[0]
+                    info=request_metadata(line)
+                    if info is None: log('APP_UNRECOGNIZED_LINE (content not logged)'); return False
+                    log(info)
+                    try: length,expect,form=protocol.framing(header)
+                    except ValueError: log('APP_UNSUPPORTED_FRAMING'); reply(400,b''); return False
+                    header=b''
+                    log(f'HTTP_FRAMING body_length={length} form={form} expect_continue={expect}')
+                    if expect and length and len(buf)<length:
+                        tls.write(b'HTTP/1.1 100 Continue\r\n\r\n'); drain()
+                if len(buf)<length: continue
+                status,body=protocol.respond(line,bytes(buf[:length]),form,log)
+                buf.clear(); reply(status,body); return True
             except ssl.SSLWantReadError:
                 drain(); encrypted=raw.recv(16384)
-                if not encrypted:
-                    log('APP_TCP_EOF'); return False
+                if not encrypted: log('APP_TCP_EOF'); return False
                 wire_count+=len(encrypted); incoming.write(encrypted)
             except ssl.SSLWantWriteError: drain()
             except ssl.SSLZeroReturnError:
                 log('APP_TLS_CLOSE_NOTIFY'); close_reply(); return False
-        log('APP_LINE_LIMIT_OR_DEADLINE')
+        log('APP_DEADLINE')
     except socket.timeout: log('APP_WAIT_TIMEOUT 15s')
     except (OSError,ssl.SSLError) as exc:
         log(f'APP_IO_ERROR type={type(exc).__name__} errno={exc.errno} reason={getattr(exc,"reason",None)}')
@@ -429,7 +442,7 @@ def main():
     if os.name!='nt': raise SystemExit('Windows only (except module-level self-test)')
     if not ctypes.windll.shell32.IsUserAnAdmin(): raise SystemExit('Run TESTAR.bat or RESTAURAR.bat as administrator.')
     path=Path(os.environ['SystemRoot'])/'System32/drivers/etc/hosts'
-    logpath=ROOT/('dual-trust-test-'+dt.datetime.now().strftime('%Y%m%d-%H%M%S')+'.txt')
+    logpath=ROOT/('api-schema-test-'+dt.datetime.now().strftime('%Y%m%d-%H%M%S')+'.txt')
     def log(msg):
         line=f'[{dt.datetime.now():%H:%M:%S}] {msg}'
         print(line,flush=True)
@@ -447,7 +460,7 @@ def main():
     original=None
     swap_started=False
     copy_digest=None
-    log('DS2 v0.19 | GDS and PC API metadata probe | separate trust stores | loopback | no auth or credential logging')
+    log('DS2 v0.20 | API schema + experimental empty news | loopback | no auth or credential logging')
     log('OPENSSL '+ssl.OPENSSL_VERSION)
     with tempfile.TemporaryDirectory(prefix='ds2-local-tls-') as folder:
         try:
@@ -528,6 +541,6 @@ def main():
             if swap_started:
                 try: restore_with_retry(original,log)
                 except Exception as exc: log(f'EXE_RESTORE_FAILED {exc}; close game and run RESTAURAR.bat; backup preserved')
-            log('END | diagnostic only; no authentication or mailbox emulation')
+            log('END | read-only news experiment; no authentication or mailbox emulation')
 
 if __name__=='__main__': main()

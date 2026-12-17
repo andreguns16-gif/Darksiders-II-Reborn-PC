@@ -1,39 +1,37 @@
-Darksiders II Reborn PC v0.19 - Dual Trust Test
+Darksiders II Reborn PC v0.20 - API Schema / News Experiment
 
-Diagnostico experimental. Nao implementa autenticacao, presentes ou conquistas.
-Mantem a raiz GDS validada e testa duas CAs locais distintas nos dois slots antigos de servidor. A CA compacta PC usa RSA1024 apenas por limite de espaco; as folhas e a raiz GDS usam RSA2048. O certificado cliente fica intacto. Nao instala
-certificados no Windows ou altera Steam/conquistas. TLS 1.0 apenas local.
-Escuta 127.0.0.1:443 e :8443. Redireciona exclusivamente os tres nomes
-confirmados pelo relatorio DNS da v0.17, incluindo variantes com ponto final:
- ds2.gds.thqconnect.com
- thqc-darksiders2-pc.thqconnect.com
- thqcapp01iadcac.thqconnect.com
-Usa raizes locais temporarias distintas para GDS e PC.
-Nao solicita certificados de cliente. Nao encaminha trafego para terceiros.
+Base: v0.19, com os tres certificados locais e os tres dominios ja
+validados no jogo. Somente loopback; nenhuma mudanca de confianca global.
+Esta versao testa uma resposta somente de leitura para getNews versao 1
+(HTTP 200, [0,[]]), baseada na documentacao do projeto PS3:
+https://github.com/frrstgvmp/darksiders2-ps3-mail-server/blob/main/news_api.py
+A compatibilidade desse formato com PC ainda nao foi demonstrada.
+As demais rotas continuam respondendo 503. Nao autentica, nao modifica
+inventario, nao aceita gravacoes e nao chama API de conquistas.
 
-1. Feche o jogo e mantenha a Steam aberta. Extraia em pasta nova.
-2. Execute INSTALAR.bat (Python 3.12/3.13 com py e cryptography).
-3. Execute TESTAR.bat como administrador e confirme SIM.
-4. Quando READY aparecer, inicie o jogo pela Steam e tente Serpent Tome.
-5. Mesmo que SESSION_END apareca, continue por cerca de um minuto.
-6. Feche o jogo, pressione Q; aguarde EXE_RESTORE_OK.
-7. Revise e envie dual-trust-test-*.txt.
+1. Feche o jogo. Extraia em uma pasta nova e execute INSTALAR.bat.
+2. Execute TESTAR.bat como administrador, confirme SIM.
+3. Quando READY aparecer, abra pela Steam normalmente.
+4. Tente Online Inbox e aguarde cerca de um minuto; se houver menu de
+   noticias, tente abri-lo. Nao envie presentes neste teste.
+5. Feche o jogo, pressione Q e aguarde EXE_RESTORE_OK.
+6. Revise e envie somente api-schema-test-*.txt.
 
-Cada SESSION_BEGIN informa a porta. TLS_OK indica negociacao concluida;
-TLS_ERROR indica falha. HTTP_REQUEST mostra somente metodo, versao, rota
-reconhecida e presenca de query; segmentos desconhecidos sao omitidos.
-APP_SUMMARY informa contagens, nunca conteudo. Nao grava valores de query,
-cabecalhos, cookies, tickets, corpos ou chaves nos relatorios. A resposta
-HTTP 503 e intencional; nao autentica, nao concede acesso, nao emula API.
-O monitor pode perder conexoes breves. Sessoes sao atendidas em sequencia.
+A ferramenta le o framing HTTP e, para forms, os parametros em memoria.
+O log contem nomes de campos permitidos, contagens, e apenas operacoes,
+documentos e plataformas de uma lista fixa. Valores desconhecidos sao
+omitidos. Nao grava tickets, cookies, identificadores, cabecalhos, corpos,
+conteudo de presentes, nem chaves. Nao encaminha trafego a terceiros.
 
-A ferramenta modifica temporariamente o executavel e o arquivo hosts.
-Se interrompida, feche o jogo e execute RESTAURAR.bat DESTA versao como
-administrador. Nao apague backups ou journal. Se falhar, preserve-os.
-SHA256 original esperado:
+A ferramenta troca temporariamente o executavel e o arquivo hosts.
+Se interrompida, feche o jogo e execute RESTAURAR.bat desta versao como
+administrador. Preserve backup e journal caso haja erro. Nao abra o jogo
+com restauracao pendente. Pode ocorrer crash. SHA256 esperado:
 39fed14186c343fdf7f7d87b6fa779247a715347084d9e14a2708a0d7bf951b9
-Nao abra o jogo enquanto a restauracao estiver pendente. Pode ocorrer crash.
+TLS 1.0 e CAs RSA1024 compactas apenas para compatibilidade local legada.
+Nao exponha o servidor a rede ou internet.
 
-Testes locais: tres slots PEM simulados; TLS aceito/rejeitado; certificados para os tres nomes; HTTP
-503 e redacao; encerramento TLS/TCP; filtro IP; restauracao simulada de
-executavel e hosts, incluindo bloco legado. Windows real nao testado.
+Testado em ambiente Linux com cliente TLS simulado: TLS e tres dominios,
+POST fragmentado, 100 Continue, noticia vazia, redacao, rejeicao de
+login e escrita, recuperacao simulada do executavel e hosts.
+Windows e jogo real ainda nao testados nesta versao.

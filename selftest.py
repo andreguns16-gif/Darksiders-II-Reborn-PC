@@ -165,3 +165,41 @@ def patch_test():
 
 if __name__=='__main__':
     tls_test(True); tls_test(False); recovery_test(); http_test(); close_tests(); remote_rows_test(); dual_domain_test(); hosts_test(); patch_test()
+
+def api_schema_test():
+    import protocol
+    logs=[]
+    code,body=protocol.respond(b'GET /thqconnect/cloud/execute?ops=MAP_GET&docKeys=TomeGift&profileNames=private-name&ticket=secret-token&platform=unknown-user-value HTTP/1.1',b'',False,logs.append)
+    assert code==503 and not body
+    assert any('ops=MAP_GET docs=TomeGift platform=<other>' in x for x in logs)
+    assert not any(v in '\n'.join(logs) for v in ('private-name','secret-token','unknown-user-value'))
+    assert protocol.respond(b'GET /thqconnect/news/getNews?version=1 HTTP/1.1',b'',False,logs.append)==(200,b'[0,[]]\n')
+    assert protocol.respond(b'GET /thqconnect/login/platformLogin?version=1 HTTP/1.1',b'',False,logs.append)[0]==503
+    with tempfile.TemporaryDirectory() as td:
+        server,cert=probe.make_context(td)
+        client=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore',DeprecationWarning)
+            client.minimum_version=client.maximum_version=ssl.TLSVersion.TLSv1
+        client.set_ciphers(probe.CIPHERS); client.load_verify_locations(cafile=str(cert))
+        for news in (False,True):
+            a,b=socket.socketpair(); observed=[]
+            def run():
+                with a: probe.serve_one(a,server,observed.append,http=True)
+            thread=threading.Thread(target=run); thread.start()
+            with client.wrap_socket(b,server_hostname=probe.DOMAIN) as c:
+                c.settimeout(5)
+                if news:
+                    c.sendall(b'GET /thqconnect/news/getNews?version=1&ticket=private-ticket HTTP/1.1\r\nHost: local\r\n\r\n')
+                    answer=c.recv(4096); assert b'200 OK' in answer and b'[0,[]]' in answer,answer
+                else:
+                    body=b'ops=MAP_SET&docKeys=TomeGift&values=private-item&profileNames=private-player'
+                    c.sendall(b'POST /thqconnect/cloud/execute HTTP/1.1\r\nContent-Type: application/x-www-form-urlencoded\r\nExpect: 100-continue\r\nContent-Length: '+str(len(body)).encode()+b'\r\n\r\n')
+                    assert b'100 Continue' in c.recv(4096)
+                    c.sendall(body[:15]); c.sendall(body[15:]); assert b'503 Service Unavailable' in c.recv(4096)
+                thread.join(10); assert not thread.is_alive(),observed
+            assert not any('private-' in x for x in observed),observed
+            if not news: assert any('ops=MAP_SET docs=TomeGift' in x for x in observed),observed
+        print('PASS API metadata, fragmented POST, 100 Continue, news response, credential redaction and no mutation')
+
+if __name__=='__main__': api_schema_test()
