@@ -1,5 +1,4 @@
 @echo off
 cd /d "%~dp0"
-if not exist .venv\Scripts\python.exe (echo Execute INSTALAR.bat primeiro.& pause & exit /b 1)
-.venv\Scripts\python.exe probe.py --restore
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0monitor.ps1" -Restore
 pause
