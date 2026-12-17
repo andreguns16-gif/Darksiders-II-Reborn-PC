@@ -1,24 +1,24 @@
-DS2 Reborn PC v0.4 - Local TCP Probe (experimental)
+DARKSIDERS II REBORN PC v0.5 - TLS Discovery
+Experimental. Windows 10/11, Windows PowerShell 5.1. No Python required.
 
-1. Close Darksiders II. Extract all files to a folder you can write to.
-2. Right-click TESTAR.bat > Run as administrator.
-3. Wait for READY. Open Darksiders II through Steam, try the online mailbox.
-4. Return to the console and press Q, or wait for automatic stop (240 seconds).
-5. Verify RESTORE_OK and send only local-*.txt. Do not send the hosts backup.
+1. Close the game. Extract all files to a writable directory.
+2. Right-click TESTAR.bat and run as administrator.
+3. Wait for READY. Open original Darksiders II through Steam, try Serpent Tome.
+4. Return to terminal and press Q. Close game. Send only tls-*.txt.
+5. If interrupted or cleanup fails, run RESTAURAR.bat as administrator (same Windows account).
 
-Changes: temporarily adds a marked entry to the Windows hosts file for the
-GDS domain only, flushes the system DNS cache, listens on 127.0.0.1 ports
-443/8443. It does not install certificates, complete TLS or collect credentials,
-change the game or Steam, or award achievements. It reads at most five bytes
-per connection, logging TLS record metadata only, and closes the connection.
-The game will still report an online error; that is expected.
-
-If the program stops abnormally (window closed, power loss), close the game
-and run RESTAURAR.bat as administrator. It removes only the exact probe block.
-If this fails, open C:\Windows\System32\drivers\etc\hosts as administrator and
-remove only the line ending in # DS2-REBORN-V04-LOCAL-PROBE, save and run
-ipconfig /flushdns. Do not replace the entire hosts file unless necessary.
-Do not run multiple copies at once. If a port is occupied, no hosts changes
-are made; do not terminate unknown services. A hosts backup stays locally.
-
-Windows runtime test pending. Source included for inspection.
+This is not a replacement service. It temporarily redirects only ds2.gds.thqconnect.com
+(including the trailing-dot form) in the Windows hosts file, flushes DNS, and listens
+on IPv4 loopback ports 443/8443. Existing conflicting entries cause it to stop.
+It creates a short-lived self-signed certificate in CurrentUser\My, NOT a trusted root.
+It tries TLS with the Windows security policy unchanged. A refusal is expected if the
+client requires the original CA or if there is no shared protocol/cipher.
+It logs ClientHello protocol/cipher IDs and whether SNI matches, not raw bytes.
+Only if TLS succeeds, it reads the first HTTP request line, logs method and a known
+allowlisted path (unknown paths redacted); query, headers, body and tickets are not logged.
+It sends no HTTP API response and does not authenticate users or edit game/Steam files.
+Do not share hosts backups or certificate private keys. No private key is exported.
+Normal cleanup removes its own hosts block and certificate/key. RESTAURAR.bat also
+attempts both cleanups. If the hosts block was edited, remove only the marked line manually.
+No changes to root trust, TLS registry, firewall or Steam achievements.
+Not tested on Windows with the actual game.
