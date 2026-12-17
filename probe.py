@@ -1,5 +1,6 @@
 import argparse
 import protocol
+import runtime_support
 import ctypes
 import csv
 import hashlib
@@ -113,7 +114,7 @@ def make_context(folder, dual=False):
     return gds,rootfile
 
 def flush():
-    subprocess.run(['ipconfig','/flushdns'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=False)
+    runtime_support.run_system('ipconfig.exe',['/flushdns'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=False)
 
 def restore(path, log):
     data = path.read_bytes()
@@ -256,7 +257,7 @@ def owner_is_game(peerport,localport,original,digest,log):
     log('OWNER_TCP_ROW_NOT_FOUND'); return False
 
 def game_running():
-    result=subprocess.run(['tasklist','/FI','IMAGENAME eq Darksiders2.exe','/FO','CSV','/NH'],capture_output=True,text=True,errors='replace',timeout=10)
+    result=runtime_support.run_system('tasklist.exe',['/FI','IMAGENAME eq Darksiders2.exe','/FO','CSV','/NH'],capture_output=True,text=True,errors='replace',timeout=10)
     if result.returncode: raise RuntimeError('tasklist failed; refusing executable changes')
     return any(row and row[0].lower()=='darksiders2.exe' for row in csv.reader(result.stdout.splitlines()))
 
@@ -437,36 +438,40 @@ def serve_one(raw,ctx,log,http=False):
         log(f'TLS_SUMMARY rx_bytes={received} tx_bytes={sent} handshake_wire_counts_only')
     return False
 
-def main():
-    ap=argparse.ArgumentParser(); ap.add_argument('--restore',action='store_true'); args=ap.parse_args()
+def main(on_ready=None, confirm_auto=None):
+    ap=argparse.ArgumentParser(); ap.add_argument('--restore',action='store_true'); ap.add_argument('--exe',type=Path); ap.add_argument('--auto-local',action='store_true'); ap.add_argument('--start-game',action='store_true'); args=ap.parse_args()
+    if (args.start_game and not args.auto_local) or (args.auto_local and (args.restore or args.exe is None)):
+        ap.error('Auto local requires --exe; --start-game requires --auto-local; restore is separate')
     if os.name!='nt': raise SystemExit('Windows only (except module-level self-test)')
     if not ctypes.windll.shell32.IsUserAnAdmin(): raise SystemExit('Run TESTAR.bat or RESTAURAR.bat as administrator.')
-    path=Path(os.environ['SystemRoot'])/'System32/drivers/etc/hosts'
+    path=runtime_support.hosts_path()
     logpath=ROOT/('send-validation-test-'+dt.datetime.now().strftime('%Y%m%d-%H%M%S')+'.txt')
     def log(msg):
         line=f'[{dt.datetime.now():%H:%M:%S}] {msg}'
         print(line,flush=True)
         with logpath.open('a',encoding='utf-8') as f: f.write(line+'\n')
     if args.restore:
-        try: restore(path,log)
-        except Exception as exc: log(f'HOSTS_RESTORE_FAILED {exc}')
-        original=select_exe()
+        original=args.exe or select_exe()
         if original.name.lower()!='darksiders2.exe': raise SystemExit('Nome invalido')
-        try: restore_with_retry(original,log)
-        except Exception as exc: log(f'EXE_RESTORE_FAILED {exc}; backup preservado')
+        try:
+            restore_with_retry(original,log)
+            if not original.is_file() or digest_file(original)!=EXPECTED: raise RuntimeError('Original hash not verified; hosts retained')
+            restore(path,log)
+        except Exception as exc: log(f'RECOVERY_FAILED {exc}; preserve backup and hosts until recovery')
         return
     import msvcrt
+    protocol.local_pair=None
     added=False
     original=None
     swap_started=False
     copy_digest=None
-    log('DS2 v0.24 | optional local outbox validation | loopback | no auth or credential logging')
+    log('DS2 v0.30-portable-alpha | loopback | no auth or credential logging')
     log('OPENSSL '+ssl.OPENSSL_VERSION)
     with tempfile.TemporaryDirectory(prefix='ds2-local-tls-') as folder:
         try:
             contexts,certfiles=make_context(folder,dual=True)
             log('CERT_CREATED GDS root RSA2048; two distinct compact PC CAs RSA1024; leaves RSA2048; no Windows trust changes')
-            original=select_exe()
+            original=args.exe or select_exe()
             log('EXE_PATH '+str(original))
             if original.name.lower()!='darksiders2.exe' or not original.is_file(): raise RuntimeError('Original invalido')
             if game_running(): raise RuntimeError('Feche o jogo antes de iniciar')
@@ -487,8 +492,17 @@ def main():
             if reverted!=data: raise RuntimeError('Unexpected binary changes')
             log('PATCH_SCOPE_OK: only three server trust PEM slots changed; DS2 client certificate and binary size unchanged')
             if backup_path(original).exists() or journal_path(original).exists(): raise RuntimeError('Backup or journal exists; run RESTAURAR.bat')
-            if input('Jogo fechado? Digite SIM para autorizar a troca temporaria: ').strip().upper()!='SIM': raise RuntimeError('Cancelled')
-            mode=input('Modo: ENTER = diagnostico; ENVIO = validar gravacao local do presente: ').strip().upper()
+            if args.auto_local:
+                from auto_local import AutoLocalOutbox, active_profile
+                active=active_profile()
+                print('Teste local: sem entrega remota. Use item descartavel e um amigo que consentiu. Feche o jogo e faca backup do save.')
+                if not (confirm_auto() if confirm_auto is not None else input('Autoriza a troca temporaria e o armazenamento local? Digite SIM: ').strip().upper()=='SIM'): raise RuntimeError('Cancelled')
+                protocol.local_pair=AutoLocalOutbox(ROOT/'outbox-local',active)
+                log('AUTO_LOCAL_ENABLED active Steam registry account; inbox profile must match; recipient selected in game; no remote delivery')
+                mode='AUTO'
+            else:
+                if input('Jogo fechado? Digite SIM para autorizar a troca temporaria: ').strip().upper()!='SIM': raise RuntimeError('Cancelled')
+                mode=input('Modo: ENTER = diagnostico; ENVIO = validar gravacao local do presente: ').strip().upper()
             if mode=='ENVIO':
                 from local_pair import LocalPair
                 print('Somente sua conta precisa entrar no jogo. O presente fica no banco local, sem entrega ao amigo. Use um amigo que autorizou o teste e um item descartavel. Faca backup do save. Nao exponha portas.')
@@ -497,6 +511,8 @@ def main():
                 other=input('SteamID64 do amigo autorizado (17 digitos; nao precisa entrar neste PC): ').strip()
                 protocol.local_pair=LocalPair(ROOT/'mailbox-local.sqlite3','/steam/'+active,'/steam/'+other)
                 log('LOCAL_OUTBOX_ENABLED operator authorization only; no Steam identity verification or remote delivery; private database')
+            elif mode=='AUTO':
+                pass
             elif mode=='':
                 log('DIAGNOSTIC_MODE no writes')
             else: raise RuntimeError('Unknown mode; cancelled')
@@ -517,12 +533,30 @@ def main():
                         resolved=socket.getaddrinfo(name,port,socket.AF_UNSPEC,socket.SOCK_STREAM)
                         if {x[4][0] for x in resolved}!={'127.0.0.1'}: raise RuntimeError('THQ name does not resolve exclusively to loopback: '+name)
                         log(f'RESOLVE {name} => 127.0.0.1')
-                log('READY | start via Steam normally; visit Serpent Tome; close game and press Q | auto-stop 600s')
-                deadline=time.monotonic()+600
+                log('READY | local server prepared; visit Serpent Tome')
+                if on_ready is not None:
+                    on_ready(original,copy_digest)
+                if args.start_game:
+                    os.startfile('steam://rungameid/50650')
+                    log('STEAM_LAUNCH_REQUESTED')
+                deadline=time.monotonic()+(120 if args.auto_local else 600)
+                game_seen=False; game_absent_since=None; next_game_check=0
                 seen=set(); next_poll=0; sessions=0; poll_error=False
-                while time.monotonic()<deadline:
+                while args.auto_local or time.monotonic()<deadline:
+                    now=time.monotonic()
+                    if args.auto_local and now>=next_game_check:
+                        next_game_check=now+1
+                        if game_running():
+                            if not game_seen: log('GAME_STARTED')
+                            game_seen=True; game_absent_since=None
+                        elif game_seen:
+                            if game_absent_since is None: game_absent_since=now
+                            if now-game_absent_since>=3:
+                                log('GAME_EXITED_AUTO_RESTORE'); break
+                        elif now>=deadline:
+                            log('GAME_START_TIMEOUT'); break
                     if msvcrt.kbhit() and msvcrt.getwch().lower()=='q':
-                        if game_running(): log('STOP_DEFERRED: feche o jogo e pressione Q novamente')
+                        if game_running(): log('STOP_DEFERRED: feche o jogo para restaurar')
                         else: break
                     if time.monotonic()>=next_poll:
                         next_poll=time.monotonic()+.5
@@ -547,12 +581,18 @@ def main():
         except KeyboardInterrupt: log('STOP requested')
         except Exception as exc: log(f'ERROR {type(exc).__name__}: {exc}')
         finally:
-            if added:
-                try: restore(path,log)
-                except Exception as exc: log(f'RESTORE_FAILED {exc}; run RESTAURAR.bat')
+            original_verified=not swap_started
             if swap_started:
-                try: restore_with_retry(original,log)
-                except Exception as exc: log(f'EXE_RESTORE_FAILED {exc}; close game and run RESTAURAR.bat; backup preserved')
+                try:
+                    restore_with_retry(original,log)
+                    original_verified=original.is_file() and digest_file(original)==EXPECTED
+                except Exception as exc: log(f'EXE_RESTORE_FAILED {exc}; close game and run recovery; backup preserved')
+            if added and original_verified:
+                try: restore(path,log)
+                except Exception as exc: log(f'RESTORE_FAILED {exc}; run recovery')
+            elif added:
+                log('HOSTS_RETAINED until original executable is verified; close game and run recovery')
+            protocol.local_pair=None
             log('END | local send validation; no Steam authentication or remote delivery; database retained if enabled')
 
 if __name__=='__main__': main()

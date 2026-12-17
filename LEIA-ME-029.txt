@@ -1,0 +1,31 @@
+REBORN v0.29 RELEASE PREPARATION - PRIVATE ALPHA
+
+SOURCE UPDATE: close game and Reborn. Back up saves and the v0.28 folder.
+Copy the update files to the existing Reborn folder, keeping .venv.
+Run CONFIGURAR.bat as the normal Steam user. Read the warning and type SIM once.
+Keep the same Steam launch options from v0.28 (or copy the printed command).
+Click Play in Steam. Accept UAC using the same Windows user account.
+No SIM prompt per session after configuration. The game runs as normal user.
+Use a consenting friend and disposable item; no remote delivery.
+Close the game normally and wait for restore. Send steam-reborn-test.txt and the
+latest send-validation-test-*.txt. Never share saves, certificates or mailboxes.
+
+RECOVERY: close the game and all Reborn processes, then run RECUPERAR-029.bat as
+administrator if necessary. Verify success before removing anything.
+DISABLE: close game, run DESATIVAR.bat, then restore your previous Steam launch
+options and move the Reborn folder out of the game directory. Keep backups/data.
+
+PORTABLE BUILD: in a separate development directory on Windows, with Python 3.13,
+run COMPILAR-029.bat as normal user. It tests and builds dist029/Reborn (onedir).
+Copy the entire folder next to the original Darksiders2.exe, after moving the old
+Reborn folder elsewhere. Run CONFIGURAR.bat and use its printed Steam command.
+This build target is not Windows-tested. No portable executable is supplied here.
+
+LIMITS: private alpha, not for public distribution. UAC remains. Three certificate
+slots and hosts are still temporarily modified. No global CA changes. The consent
+file is a local preference, not authorization or identity proof. It is version/path
+bound. Do not run multiple versions simultaneously. Elevated code/data in a
+user-writable game folder and IPC trust need hardening before public release.
+Crash/power failure recovery, fully offline Steam, licenses, dependency security,
+clean-machine binary build and independent achievement unlock remain unverified.
+Consoles are retained for this test so failures are visible.

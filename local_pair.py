@@ -3,6 +3,7 @@ Only used in an explicitly enabled, physically controlled loopback experiment.
 """
 import base64, json, re, sqlite3, time
 from pathlib import Path
+from contextlib import closing
 
 PROFILE = re.compile(r'/steam/[0-9]{17}', re.ASCII)
 
@@ -18,7 +19,7 @@ class LocalPair:
             raise ValueError('invalid test pair')
         self.path=Path(path); self.active=active; self.other=other
         self.observed=False; self.served=set(); self.sent_key=None
-        with self.connect() as db:
+        with closing(self.connect()) as db, db:
             db.execute('BEGIN IMMEDIATE')
             db.execute('CREATE TABLE IF NOT EXISTS pair (profile TEXT PRIMARY KEY)')
             db.execute('''CREATE TABLE IF NOT EXISTS mail (recipient TEXT, gift_key TEXT, sender TEXT, payload TEXT, created INTEGER, policy INTEGER, removed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(recipient,gift_key))''')
@@ -27,8 +28,12 @@ class LocalPair:
             db.executemany('INSERT OR IGNORE INTO pair VALUES (?)',[(active,),(other,)])
     def connect(self):
         db=sqlite3.connect(self.path,timeout=5)
-        db.execute('PRAGMA synchronous=FULL')
-        return db
+        try:
+            db.execute('PRAGMA synchronous=FULL')
+            return db
+        except BaseException:
+            db.close()
+            raise
     def handle(self,q,method,body,form,log):
         def one(k):
             v=q.get(k,[]); return v[0] if len(v)==1 else None
@@ -37,7 +42,7 @@ class LocalPair:
         op,profile,key,value=(one(k) for k in ('ops','profileNames','keys','values'))
         if not valid_profile(profile) or key is None or value is None: return 503,b''
         if op=='MAP_GET' and profile==self.active and key==value=='' and method==b'GET':
-            with self.connect() as db:
+            with closing(self.connect()) as db, db:
                 rows=db.execute('SELECT gift_key,payload,sender,created,policy FROM mail WHERE recipient=? AND removed=0 ORDER BY created,gift_key',(profile,)).fetchall()
             self.observed=True; self.served.update(r[0] for r in rows)
             log('LOCAL_INBOX_READ count='+str(len(rows)))
@@ -53,7 +58,7 @@ class LocalPair:
             if not 32<=len(raw)<=32768 or not raw.startswith(b'BOD\xfd') or not 0<=policy<=2147483647: return 503,b''
             if self.sent_key is not None and key!=self.sent_key:
                 log('LOCAL_WRITE_DENIED one_distinct_gift_per_run'); return 503,b''
-            with self.connect() as db:
+            with closing(self.connect()) as db, db:
                 db.execute('BEGIN IMMEDIATE')
                 row=db.execute('SELECT sender,payload,created,policy,removed FROM mail WHERE recipient=? AND gift_key=?',(profile,key)).fetchone()
                 if row:
@@ -70,7 +75,7 @@ class LocalPair:
             log('LOCAL_GIFT_COMMITTED new='+str(fresh)+' item_bytes='+str(len(raw)))
             return 200,pack({key:value},stamp,self.active,policy)
         if op=='MAP_REMOVE' and profile==self.active and self.observed and key in self.served and value=='':
-            with self.connect() as db:
+            with closing(self.connect()) as db, db:
                 db.execute('BEGIN IMMEDIATE')
                 db.execute('UPDATE mail SET removed=1 WHERE recipient=? AND gift_key=?',(profile,key))
                 remaining=db.execute('SELECT gift_key,payload FROM mail WHERE recipient=? AND removed=0',(profile,)).fetchall()
