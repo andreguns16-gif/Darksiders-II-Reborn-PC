@@ -8,12 +8,13 @@ import select
 import socket
 import ssl
 import subprocess
+import struct
 import tempfile
 import time
 import warnings
 
 DOMAIN = 'ds2.gds.thqconnect.com'
-MARKER = b'# DS2-REBORN-V08-LOCAL-PROBE'
+MARKER = b'# DS2-REBORN-V09-LOCAL-PROBE'
 BLOCK = b'\r\n127.0.0.1 ds2.gds.thqconnect.com ds2.gds.thqconnect.com. ' + MARKER + b'\r\n'
 CIPHERS = 'ECDHE-RSA-AES256-SHA:ECDHE-RSA-AES128-SHA:AES256-SHA:AES128-SHA:@SECLEVEL=0'
 ROOT = Path(__file__).resolve().parent
@@ -67,32 +68,90 @@ def flush():
 def restore(path, log):
     data = path.read_bytes()
     if BLOCK in data:
-        path.write_bytes(data.replace(BLOCK,b'',1)); flush(); log('RESTORE_OK: removed exact v0.8 block')
+        path.write_bytes(data.replace(BLOCK,b'',1)); flush(); log('RESTORE_OK: removed exact v0.9 block')
     elif MARKER in data:
-        raise RuntimeError('Edited marker: remove only the v0.8 line manually.')
-    else: log('RESTORE: no v0.8 block')
+        raise RuntimeError('Edited marker: remove only the v0.9 line manually.')
+    else: log('RESTORE: no v0.9 block')
 
 def install(path):
     data = path.read_bytes()
     if b'\x00' in data: raise RuntimeError('Unsupported hosts encoding')
-    if MARKER in data: raise RuntimeError('Old v0.8 block: run RESTAURAR.bat first')
+    if MARKER in data: raise RuntimeError('Old v0.9 block: run RESTAURAR.bat first')
     for line in data.splitlines():
         words = line.split(b'#',1)[0].lower().split()
         if any(w.rstrip(b'.') == DOMAIN.encode() for w in words[1:]):
             raise RuntimeError('Existing GDS hosts mapping; no change made')
     path.write_bytes(data+BLOCK)
 
-def owner_is_game(peerport, localport):
-    # Only handle connections whose Windows TCP owner is the expected game.
+def parse_tcp_table(data, peerport, localport):
+    # MIB_TCPTABLE_OWNER_PID: DWORD count then 6 DWORDs per row.
+    if len(data)<4: return []
+    count=struct.unpack_from('<I',data)[0]
+    if count>(len(data)-4)//24: raise RuntimeError('Truncated TCP table')
+    result=[]
+    for i in range(count):
+        state,local,lp,remote,rp,pid=struct.unpack_from('<6I',data,4+i*24)
+        if (state in (3,4,5,6,7,8,9,10,11) and local==remote==0x0100007f
+                and socket.ntohs(lp & 0xffff)==peerport
+                and socket.ntohs(rp & 0xffff)==localport and pid):
+            result.append(pid)
+    return result
+
+def tcp_table():
+    from ctypes import wintypes as w
+    api=ctypes.WinDLL('iphlpapi').GetExtendedTcpTable
+    api.argtypes=[ctypes.c_void_p,ctypes.POINTER(w.DWORD),w.BOOL,w.ULONG,ctypes.c_int,w.ULONG]
+    api.restype=w.DWORD
+    size=w.DWORD(0)
+    rc=api(None,ctypes.byref(size),False,2,5,0)
+    if rc not in (0,122): raise OSError(rc,'GetExtendedTcpTable size')
+    for _ in range(4):
+        if size.value>16*1024*1024: raise RuntimeError('Unexpected TCP table size')
+        buf=ctypes.create_string_buffer(max(size.value,4))
+        rc=api(buf,ctypes.byref(size),False,2,5,0)
+        if rc==0: return buf.raw[:size.value]
+        if rc!=122: raise OSError(rc,'GetExtendedTcpTable')
+    raise RuntimeError('TCP table changing too quickly')
+
+def image_path(pid):
+    from ctypes import wintypes as w
+    k=ctypes.WinDLL('kernel32',use_last_error=True)
+    k.OpenProcess.argtypes=[w.DWORD,w.BOOL,w.DWORD]; k.OpenProcess.restype=w.HANDLE
+    k.QueryFullProcessImageNameW.argtypes=[w.HANDLE,w.DWORD,w.LPWSTR,ctypes.POINTER(w.DWORD)]
+    k.QueryFullProcessImageNameW.restype=w.BOOL
+    k.CloseHandle.argtypes=[w.HANDLE]; k.CloseHandle.restype=w.BOOL
+    h=k.OpenProcess(0x1000,False,pid)
+    if not h: return None
     try:
-        out = subprocess.check_output(['netstat','-ano','-p','tcp'],timeout=5, text=True,errors='replace')
-        for line in out.splitlines():
-            cols=line.split()
-            if len(cols)>=5 and cols[0].upper()=='TCP' and cols[1]==f'127.0.0.1:{peerport}' and cols[2]==f'127.0.0.1:{localport}' and cols[-1].isdigit():
-                tasks=subprocess.check_output(['tasklist','/FI',f'PID eq {cols[-1]}','/FO','CSV','/NH'],timeout=5,text=True,errors='replace')
-                return '"darksiders2-reborn.exe"' in tasks.lower()
-    except (OSError,subprocess.SubprocessError): pass
-    return False
+        buf=ctypes.create_unicode_buffer(32768); n=w.DWORD(len(buf))
+        if k.QueryFullProcessImageNameW(h,0,buf,ctypes.byref(n)): return Path(buf.value)
+        return None
+    finally: k.CloseHandle(h)
+
+def same_path(a,b):
+    return os.path.normcase(os.path.realpath(a))==os.path.normcase(os.path.realpath(b))
+
+def owner_is_game(peerport,localport,original,copy,digest,log):
+    # Never accept an unverified process; distinguish original from copy.
+    for _ in range(5):
+        try: pids=parse_tcp_table(tcp_table(),peerport,localport)
+        except (OSError,RuntimeError) as exc:
+            log(f'OWNER_QUERY_ERROR {type(exc).__name__}: {exc}'); return False
+        if len(set(pids))>1:
+            log('OWNER_AMBIGUOUS'); return False
+        if pids:
+            pid=pids[0]; path=image_path(pid)
+            if path is None:
+                log(f'OWNER_PATH_UNAVAILABLE pid={pid}'); return False
+            if same_path(path,original):
+                log(f'OWNER_ORIGINAL pid={pid} name=Darksiders2.exe; TLS not attempted'); return False
+            if same_path(path,copy):
+                if hashlib.sha256(copy.read_bytes()).hexdigest()!=digest:
+                    log('OWNER_COPY_HASH_MISMATCH'); return False
+                log(f'OWNER_COPY_VERIFIED pid={pid} name=Darksiders2-Reborn.exe'); return True
+            log(f'OWNER_OTHER pid={pid}; TLS not attempted'); return False
+        time.sleep(.05)
+    log('OWNER_TCP_ROW_NOT_FOUND'); return False
 
 def serve_one(raw,ctx,log):
     raw.settimeout(8)
@@ -110,7 +169,7 @@ def main():
     if os.name!='nt': raise SystemExit('Windows only (except module-level self-test)')
     if not ctypes.windll.shell32.IsUserAnAdmin(): raise SystemExit('Run TESTAR.bat or RESTAURAR.bat as administrator.')
     path=Path(os.environ['SystemRoot'])/'System32/drivers/etc/hosts'
-    logpath=ROOT/('cert-test-'+dt.datetime.now().strftime('%Y%m%d-%H%M%S')+'.txt')
+    logpath=ROOT/('owner-test-'+dt.datetime.now().strftime('%Y%m%d-%H%M%S')+'.txt')
     def log(msg):
         line=f'[{dt.datetime.now():%H:%M:%S}] {msg}'
         print(line,flush=True)
@@ -120,7 +179,7 @@ def main():
     added=False
     copy_path=None
     copy_digest=None
-    log('DS2 v0.8 | experimental certificate-only copy | TLS loopback only | no HTTP or auth')
+    log('DS2 v0.9 | certificate-only copy + native TCP owner diagnostic | TLS loopback only | no HTTP or auth')
     log('OPENSSL '+ssl.OPENSSL_VERSION)
     with tempfile.TemporaryDirectory(prefix='ds2-local-tls-') as folder:
         try:
@@ -153,7 +212,8 @@ def main():
                     if not select.select([listener],[],[],0.2)[0]: continue
                     raw,peer=listener.accept()
                     with raw:
-                        if not owner_is_game(peer[1],443): log('SKIP: owner not confirmed as Darksiders2-Reborn.exe'); continue
+                        log(f'TCP_INCOMING peerPort={peer[1]}')
+                        if not owner_is_game(peer[1],443,original,dest,copy_digest,log): continue
                         log('TCP_ACCEPT owner=Darksiders2-Reborn.exe')
                         serve_one(raw,ctx,log)
         except KeyboardInterrupt: log('STOP requested')

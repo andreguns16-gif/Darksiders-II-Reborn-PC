@@ -1,8 +1,8 @@
-DS2 Reborn PC v0.8 - experimental certificate-only copy
-1. Close the game. Keep Steam running. Run INSTALAR.bat if needed (new folder).
+DS2 Reborn PC v0.9 - native TCP owner diagnostic
+1. Close the game; keep Steam open. Extract this ZIP to a new folder and run INSTALAR.bat.
 2. Run TESTAR.bat as administrator. Supply original Darksiders2.exe path.
-3. After READY, use Explorer to open Darksiders2-Reborn.exe in the original game folder (normal user, not Steam Play). If Steam relaunches the original or copy will not launch, stop and report it. Do not rename or overwrite the original.
-4. Try Serpent Tome. Close game before pressing Q. Send cert-test-*.txt.
-5. If forcibly interrupted, run RESTAURAR.bat as admin; after closing game delete ONLY Darksiders2-Reborn.exe manually if still present. Never delete Darksiders2.exe.
+3. After READY, open Darksiders2-Reborn.exe using Explorer in the game folder as a normal user. Do not rename or overwrite the original. If the Steam launcher opens the original, this is a useful diagnostic.
+4. Try Serpent Tome; close the game before pressing Q. Send owner-test-*.txt.
+5. If forcibly interrupted, run RESTAURAR.bat as administrator; after closing the game delete ONLY Darksiders2-Reborn.exe manually if still present. Never delete Darksiders2.exe.
 
-Changes: only two embedded public server certificates in a new copy, after exact original SHA256 and certificate fingerprints are verified. Original root and client cert untouched. Generated self-signed RSA1024 certificate short-lived, used only for TLS 1.0 on loopback; weak legacy crypto is not enabled globally. No Windows trust-store change, no Steam auth data read or logged; connection closed after TLS. Hosts change only for GDS domain; restored normally. If copy remains on disk, it is not suitable for ordinary play. No API functionality or achievement unlock implemented. The Windows and game launch behavior is untested.
+v0.9 uses GetExtendedTcpTable and QueryFullProcessImageNameW to identify the socket owner without netstat/tasklist delay. TLS is attempted only for the expected exact copy path and SHA256. No Steam settings, tickets, API requests or achievement functions are touched. Two embedded public server certificates are replaced in a temporary copy as in v0.8. Hosts change is limited to the GDS domain, restored normally; no system trust store changes. TLS 1.0 and temporary RSA1024 certificate are for loopback diagnostic only, not ordinary play. The Windows native API and game launch are not tested on Windows by the author; binary TCP table parser tested against synthetic rows.
