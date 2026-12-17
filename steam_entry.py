@@ -13,6 +13,7 @@ import uuid
 import probe
 from steam_entry_test import checked_command
 import release_config
+import recovery_guard
 import runtime_support
 import tempfile
 
@@ -23,13 +24,24 @@ def invocation(args):
 
 
 def write_state(path, state):
-    temporary = path.with_suffix('.tmp')
-    temporary.write_text(json.dumps(state), encoding='utf-8')
-    os.replace(temporary, path)
+    recovery_guard.ordinary_path(path)
+    with tempfile.NamedTemporaryFile(mode='w',encoding='utf-8',dir=path.parent,delete=False) as out:
+        temporary=Path(out.name)
+        try:
+            json.dump(state,out); out.flush(); os.fsync(out.fileno())
+        except BaseException:
+            out.close(); temporary.unlink(missing_ok=True); raise
+    try: os.replace(temporary,path)
+    finally: temporary.unlink(missing_ok=True)
 
 
 def read_state(path):
-    return json.loads(path.read_text(encoding='utf-8')) if path.exists() else None
+    recovery_guard.ordinary_path(path)
+    if not path.exists(): return None
+    if path.stat().st_size>4096: raise RuntimeError('Invalid session metadata size')
+    state=json.loads(path.read_text(encoding='utf-8'))
+    if not isinstance(state,dict): raise RuntimeError('Invalid session metadata')
+    return state
 
 
 def ready_command(command, cwd, session, now=None):
@@ -38,12 +50,13 @@ def ready_command(command, cwd, session, now=None):
         return False
     if (session / 'done.json').exists():
         raise RuntimeError('Server already stopped')
+    if type(ready.get('time')) not in (int,float): raise RuntimeError('Invalid readiness time')
     age = (time.monotonic() if now is None else now) - ready['time']
     if not 0 <= age <= 20:
         raise RuntimeError('Server readiness expired')
     game = Path(command[0])
     digest = ready['digest']
-    if not re.fullmatch(r'[0-9a-f]{64}', digest) or digest == probe.EXPECTED:
+    if not isinstance(digest,str) or not re.fullmatch(r'[0-9a-f]{64}', digest) or digest == probe.EXPECTED:
         raise RuntimeError('Unexpected temporary digest')
     journal = read_state(probe.journal_path(game))
     if (game.parent != cwd or not journal or journal.get('patched_sha256') != digest
@@ -90,7 +103,9 @@ def worker(name):
         raise ValueError('Invalid session directory')
     if not ctypes.windll.shell32.IsUserAnAdmin():
         raise RuntimeError('Server must run elevated')
-    game = (ROOT.parent / 'Darksiders2.exe').resolve(strict=True)
+    recovery_guard.ordinary_path(session/'ready.json')
+    recovery_guard.ordinary_path(session/'done.json')
+    game = ROOT.parent / 'Darksiders2.exe'
     hosts = runtime_support.hosts_path()
     def announce(original, digest):
         if original != game:
@@ -98,6 +113,7 @@ def worker(name):
         write_state(session / 'ready.json', {'digest': digest, 'time': time.monotonic()})
     try:
         with mutex(r'Local\DS2-Reborn-Portable'):
+            recovery_guard.require_clean(game,hosts)
             if not release_config.has_consent(ROOT,game):
                 raise RuntimeError('Configure consent before starting the server')
             sys.argv = [sys.argv[0], '--auto-local', '--exe', str(game)]
@@ -123,7 +139,8 @@ def wrapper(args):
                 print(line, flush=True)
                 out.write(line + '\n'); out.flush()
             try:
-                log('STEAM_REBORN v0.30 experimental')
+                log('STEAM_REBORN v0.31 experimental')
+                recovery_guard.require_clean(ROOT.parent/'Darksiders2.exe',runtime_support.hosts_path())
                 command, cwd = checked_command(args, ROOT)
                 log('ORIGINAL_SHA256_OK; STEAM_COMMAND_OK')
                 if not release_config.has_consent(ROOT,Path(command[0])):
@@ -153,15 +170,22 @@ def wrapper(args):
                 while time.monotonic() < deadline:
                     done = read_state(session / 'done.json')
                     if done is not None:
-                        if not done.get('clean') or probe.digest_file(Path(command[0])) != probe.EXPECTED:
+                        if done.get('clean') is not True or probe.digest_file(Path(command[0])) != probe.EXPECTED:
                             raise RuntimeError('Restoration not verified; run recovery after server closes')
+                        recovery_guard.require_clean(Path(command[0]),runtime_support.hosts_path())
                         log('RESTORE_VERIFIED original SHA-256; hosts marker absent')
                         return 0 if code == 0 else 1
                     time.sleep(.5)
                 raise RuntimeError('Restore status timeout; inspect server log')
             except (OSError, ValueError, RuntimeError, KeyError) as exc:
                 log('TEST_FAILED ' + type(exc).__name__ + ': ' + str(exc))
+                show_error(str(exc))
                 return 1
+
+
+def show_error(message):
+    if os.name == 'nt':
+        ctypes.windll.user32.MessageBoxW(None, message + '\n\nConsulte os logs e DIAGNOSTICO.bat.', 'Reborn - atencao', 0x10)
 
 
 def main():
@@ -177,19 +201,25 @@ def main():
         return 0
     if sys.argv[1:] == ['--status']:
         game=ROOT.parent/'Darksiders2.exe'
-        print(json.dumps(release_config.status(ROOT,game,runtime_support.hosts_path()),indent=2))
+        hosts=runtime_support.hosts_path()
+        report=release_config.status(ROOT,game,hosts)
+        report['recovery']=recovery_guard.assess(game,hosts)
+        report['clean']=report.get('clean',False) and report['recovery']['state']=='clean'
+        print(json.dumps(report,indent=2))
         return 0
     if sys.argv[1:] in (['--configure'],['--disable'],['--recover']):
-        game=(ROOT.parent/'Darksiders2.exe').resolve()
+        game=ROOT.parent/'Darksiders2.exe'
         hosts=runtime_support.hosts_path()
         with mutex(r'Local\DS2-Reborn-SteamEntry'), mutex(r'Local\DS2-Reborn-Portable'):
             if probe.game_running(): raise RuntimeError('Close Darksiders II first')
             if sys.argv[1]=='--recover':
                 if not ctypes.windll.shell32.IsUserAnAdmin(): raise RuntimeError('Run recovery as administrator')
+                recovery_guard.require_recoverable(game,hosts)
                 sys.argv=[sys.argv[0],'--restore','--exe',str(game)]
                 probe.main()
                 release_config.require_clean(game,hosts)
                 print('Recovery verified'); return 0
+            recovery_guard.require_clean(game,hosts)
             if sys.argv[1]=='--disable':
                 release_config.disable(ROOT,game,hosts)
                 print('Consent removed. Restore Steam launch options, then move Reborn out of game folder. Keep saves and local data.'); return 0
@@ -203,4 +233,9 @@ def main():
 
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    try:
+        code = main()
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:
+        print('Reborn: ' + str(exc), file=sys.stderr)
+        code = 1
+    raise SystemExit(code)
