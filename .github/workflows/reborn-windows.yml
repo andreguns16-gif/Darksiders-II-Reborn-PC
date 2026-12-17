@@ -1,0 +1,37 @@
+name: Reborn private Windows package
+
+on:
+  push:
+    branches: [dev/v0.35-rc1]
+    paths:
+      - '.github/workflows/reborn-windows.yml'
+      - 'ci/build-windows.ps1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          architecture: x64
+      - name: Build and test as a standard user
+        shell: pwsh
+        run: ./ci/build-windows.ps1
+      - name: Upload private compiled ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Reborn-v0.35-RC1-Windows-private
+          path: |
+            dist035/Reborn-v0.35-RC1-Windows-private.zip
+            dist035/PACKAGE-SHA256.txt
+          if-no-files-found: error
+          retention-days: 30
