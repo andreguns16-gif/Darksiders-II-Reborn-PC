@@ -1,0 +1,41 @@
+DARKSIDERS II REBORN PC - v0.33 SILENT RUNTIME PRIVATE ALPHA
+
+BUILD: extract the full source into a separate development directory. Run
+COMPILAR-033.bat as normal user with Python 3.13. Nine test scripts run before
+three independent PyInstaller bundles. The entire compiled folder must stay
+intact, including Tools, Admin and each _internal directory. This is larger
+than v0.32. The Windows build and runtime are not yet verified.
+
+INSTALL: close game and all Reborn processes. Back up saves. Disable v0.32
+with DESATIVAR.bat; verify clean status and remove Steam launch options. Move
+old Reborn folder elsewhere (keep your ZIP and local data). Extract the compiled
+ZIP next to Darksiders2.exe. VERIFICAR-PACOTE.bat checks the shipped file
+hashes (not a signature). DIAGNOSTICO.bat must report clean=true; run
+CONFIGURAR.bat, type SIM, copy the printed Steam option. It still points to
+Reborn.exe %command%. Start via Steam as a normal user. Accept UAC per session.
+Normal Steam launch and server use windowed executables; configuration and
+manual diagnostics retain a console. Error/recovery dialogs and UAC remain
+visible. Use a consenting friend and a disposable item; no remote delivery.
+
+LOGS: ABRIR-LOGS.bat opens logs/. Each launch has a unique token shared by the
+Steam and server logs. Send the two newest matching logs (steam-reborn-test-*
+and send-validation-test-*). Recovery and startup failure have separate logs.
+Do not send mailbox databases, saves or session files. No automatic deletion.
+
+RECOVERY: a recoverable interrupted session triggers a confirmation dialog
+before launch; the game is not started in that invocation. The separate admin
+entry rechecks the state under the existing mutexes and verifies restoration.
+You can also run RECUPERAR-033.bat normally with the game closed. If clean, no
+UAC required. If blocked, keep backups and seek help. Never force a crash in
+the real game. DIAGNOSTICO.bat must show clean before the next launch.
+
+REMOVE: close game, run DESATIVAR.bat, clear Reborn Steam launch options, move
+Reborn out of the game folder. Preserve saves, old packages and local data.
+
+LIMITS: separate executable/argument surfaces are not ACL or trust isolation.
+The elevated worker still executes code and accesses session metadata in a
+user-writable tree. No public distribution until privilege/IPC hardening,
+independent and Python-free Windows testing, actual recovery validation and
+licensing review. Temporary EXE certificate and hosts changes remain necessary.
+No native loader, Steam authentication, remote delivery or independent new
+achievement verification. This remains a local-only private preservation test.

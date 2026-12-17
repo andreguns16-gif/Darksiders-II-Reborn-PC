@@ -1,0 +1,47 @@
+DARKSIDERS II REBORN PC - v0.35 RC1 (PRIVATE)
+Install. Unlock. Uninstall.
+
+PT-BR
+Somente Darksiders II original (2012) Steam, AppID 50650, hash suportado.
+Nao e Deathinitive Edition. Nao e um servidor multiplayer.
+
+1. Feche o jogo e o Reborn. Guarde o save e as opcoes de inicializacao Steam.
+   Se migrar da v0.33, use DESATIVAR.bat, restaure as opcoes Steam e mova a
+   pasta anterior para fora do jogo apos verificar clean=true. Nao misture.
+2. Extraia a pasta Reborn inteira do ZIP compilado ao lado de Darksiders2.exe.
+   Execute INSTALAR.bat como usuario normal. O pacote e a integridade do
+   jogo serao verificados. Confirme SIM e copie o comando mostrado para
+   Steam > Propriedades > Geral > Opcoes de inicializacao.
+3. Clique Jogar na Steam e autorize o UAC. No Tomo da Serpente, envie um
+   item descartavel a um amigo que consentiu. Verifique Pay It Forward na
+   Steam. O item pode ser consumido; nao ha entrega remota. O Reborn nao
+   chama a API de conquistas. A nova conquista precisa de teste independente.
+4. Feche o jogo normalmente. Execute DESINSTALAR.bat como usuario normal.
+   Restaure as opcoes Steam anteriores (vazio se antes estavam vazias),
+   feche a janela e mova a pasta Reborn para fora do jogo. Nao apague backups.
+   O script desativa o consentimento e verifica os arquivos, nao apaga a pasta.
+5. Se houver falha, preserve a pasta e backups; rode DIAGNOSTICO.bat e, se
+   recuperavel, RECUPERAR-033.bat. Nao force crash no jogo real. Se bloqueado,
+   nao sobrescreva nada. O EXE e hosts sao alterados temporariamente.
+
+EN
+Original 2012 Steam Darksiders II, AppID 50650, supported hash only.
+1. Close game and Reborn. Back up saves and existing Steam launch options.
+   When upgrading, disable the old copy, restore launch options, verify clean
+   status, and move the old folder away. Never mix versions.
+2. Extract the entire compiled Reborn folder beside Darksiders2.exe. Run
+   INSTALAR.bat as normal user; approve YES/SIM, copy the printed launch option
+   to Steam > Properties > General > Launch Options.
+3. Play through Steam, accept UAC, send a disposable item to a consenting friend
+   via Serpent Tome, then check Pay It Forward. No remote delivery; the item may
+   be consumed. No direct achievement API calls; independent unlock unverified.
+4. Close the game normally. Run DESINSTALAR.bat. Restore previous Steam options,
+   close the window and move Reborn out. No automatic deletion of user data.
+5. If recovery is needed, keep backups and use DIAGNOSTICO.bat / RECUPERAR-033.bat.
+
+DEVELOPMENT BUILD ONLY: Python 3.13, COMPILAR-035.bat as normal user. No separate
+Python for users of the compiled package. The validated v0.33 runtime engine
+and its version labels remain unchanged; consent version is 0.35-rc1.
+Public release is BLOCKED until protected administrative deployment and IPC,
+Windows recovery, clean-machine independent achievement test and licenses are
+reviewed. SHA256SUMS is an integrity manifest, not a trusted signature.

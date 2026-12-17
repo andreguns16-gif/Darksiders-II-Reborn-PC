@@ -1,0 +1,36 @@
+REBORN v0.30 PORTABLE - PRIVATE ALPHA
+
+Source update: close the game, verify v0.29 restored, preserve a copy of your
+working Reborn folder and save. Copy updated files into existing Reborn with
+.venv, run DIAGNOSTICO.bat, then CONFIGURAR.bat. Type SIM once for v0.30.
+Keep the v0.29 Steam launch options for source-based testing.
+
+Portable build: extract full source into a separate development folder (not
+inside the game). Run COMPILAR-030.bat as normal Windows user, Python 3.13
+required for builder only. It installs pinned direct dependencies, runs six
+test scripts, creates a PyInstaller onedir build, verifies the frozen runtime
+(TLS contexts and SQLite), and creates dist030/Reborn-v0.30-Windows-private-alpha.zip
+with hashes and installed dependency inventory. Do not distribute partial output.
+Move previous build030/dist030 elsewhere before rebuilding. No public release.
+
+For portable testing, close the game and old Reborn; run old DESATIVAR.bat
+and clear previous Steam launch options. Keep the old folder outside the game.
+Extract the generated ZIP into the game folder beside Darksiders2.exe. Keep
+_internal. Run DIAGNOSTICO.bat, then CONFIGURAR.bat, read warning and type SIM.
+Copy the new launch command printed by configuration into Steam launch options.
+Click Play, accept UAC using the same account, send only a disposable item to
+a consenting friend, close the game and wait for restoration. No remote delivery.
+The game's own achievement logic is used, no direct unlock API. No manual IDs.
+
+If interrupted, close game and ALL Reborn processes. Run DIAGNOSTICO.bat.
+If not clean, run RECUPERAR-030.bat as administrator. Verify clean before moving
+anything; unknown executable or invalid backup must not be overwritten.
+To uninstall: DESATIVAR.bat, restore Steam launch options, move folder outside
+game. Keep saves and private local data. Do not send databases or credentials.
+
+Private alpha only. Still temporarily modifies executable certificate slots and
+hosts; no global CA changes. UAC remains. No simultaneous versions. Frozen
+Windows runtime and live recovery after power loss still require validation.
+Elevated code in a user-writable folder and IPC trust remain release blockers;
+review permissions, dependencies, licenses, independent achievement test before
+public distribution. Consoles intentionally visible. No executable built here.

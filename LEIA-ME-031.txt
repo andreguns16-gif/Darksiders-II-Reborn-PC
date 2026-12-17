@@ -1,0 +1,32 @@
+REBORN v0.31 SAFETY - PRIVATE ALPHA
+
+The v0.30 portable runtime was validated. Keep its ZIP and the working folder.
+This update keeps the gift protocol unchanged and introduces read-only recovery
+classification, stricter preflight and session metadata checks, and clearer errors.
+
+BUILD: extract full source into a separate development directory (not inside the
+game). Run COMPILAR-031.bat as normal user with Python 3.13. It runs seven test
+scripts, builds and checks dist031/Reborn, and creates the private ZIP.
+The Windows build and game integration of v0.31 have not yet been tested.
+
+INSTALL: close game and all Reborn processes. Back up saves. Disable v0.30,
+restore Steam launch options and move its folder elsewhere. Extract the new
+compiled ZIP next to Darksiders2.exe, keeping the entire Reborn folder.
+Run DIAGNOSTICO.bat. Only proceed if clean is true and recovery.state is clean.
+Run CONFIGURAR.bat, confirm SIM once for v0.31, then use the printed Steam
+launch option. Accept normal UAC; send only a disposable item to a consenting
+friend. No remote delivery. Close game normally and verify diagnostics again.
+
+RECOVERY: the preflight automatically detects interrupted states and blocks launch.
+If recovery.state is recoverable, close game and all Reborn processes and run
+RECUPERAR-031.bat as administrator. Verify clean afterward. If blocked, preserve
+all files and ask for support; do not force overwrite or delete backups. No
+intentional power cuts or termination of the elevated worker during gameplay.
+DESATIVAR.bat requires clean state; restore Steam options and move Reborn out.
+
+Limitations: no native loader, no permanent original EXE during gameplay, no
+fully offline Steam validation. UAC and consoles remain visible during tests.
+Link/metadata checks are best-effort, not a security boundary or protection from
+concurrent malicious changes. Elevated code in a user-writable folder and IPC
+trust still block public distribution; licensing and independent testing pending.
+Do not distribute saves, certificates, executables of the game, databases or logs.

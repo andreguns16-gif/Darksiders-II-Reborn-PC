@@ -1,5 +1,6 @@
 import hashlib, socket, ssl, tempfile, threading, warnings
 from pathlib import Path
+from contextlib import closing
 import probe
 
 def tls_test(trusted):
@@ -268,6 +269,8 @@ def gift_schema_test():
             except ValueError: pass
             else: raise AssertionError('invalid mutation accepted')
         assert len(reopened.read(profile2))==1
+        # Windows cannot remove a database while a connection still owns it.
+        path.unlink()
     print('PASS gift shape, privacy, blocked live write, offline SQLite persistence, duplicate and overwrite protection')
 
 if __name__=='__main__': gift_schema_test()
@@ -301,7 +304,7 @@ def local_pair_test():
             assert call('MAP_SET',b,key,base64.b64encode(b'BOD\xfd'+b'y'*907).decode(),True)[0]==503
             assert inside(call('MAP_GET',a))=={}
             assert call('MAP_REMOVE',b,key)[0]==503
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db, db:
                 assert db.execute('SELECT count(*) FROM mail').fetchone()==(1,)
             protocol.local_pair=LocalPair(path,b,a)
             assert call('MAP_REMOVE',b,key)[0]==503
@@ -316,7 +319,7 @@ def local_pair_test():
             try: LocalPair(path,a,c)
             except ValueError: pass
             else: raise AssertionError('wrong pair accepted')
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db, db:
                 assert db.execute('SELECT count(*),sum(removed) FROM mail').fetchone()==(1,1)
                 db.execute('DROP TABLE mail')
             assert call('MAP_GET',b)[0]==503
@@ -345,6 +348,8 @@ def local_pair_test():
             thread.join(10); assert not thread.is_alive()
             assert any('LOCAL_GIFT_COMMITTED' in s for s in observed)
             assert all(x not in '\n'.join(observed) for x in (a,b,c,payload,key,'private-test-ticket'))
+            for database in Path(td).glob('*.sqlite3'):
+                database.unlink()
     finally: protocol.local_pair=None
     print('PASS local pair: durable commit, recipient read, archived removal, retries, permission checks, storage failure, TLS POST and log redaction')
 
