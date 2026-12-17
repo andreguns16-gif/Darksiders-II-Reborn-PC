@@ -34,6 +34,7 @@ class LauncherTest(unittest.TestCase):
             app.gift_consent.set(True); app.refresh(); self.assertEqual(str(app.start.cget('state')),'normal')
             app.worker=object(); app.events.put(('log','[00:00:00] READY | test')); app.poll(); self.assertEqual(str(app.play.cget('state')),'normal')
             app.events.put(('log','[00:00:01] TLS_OK version=TLSv1')); app.events.put(('log','[00:00:02] LOCAL_GIFT_COMMITTED new=True')); app.poll(); self.assertEqual((app.tls,app.gifts),(1,1))
+            app.events.put(('log','[00:00:03] PROBE_COMPLETE sessions=1')); app.poll(); self.assertEqual(str(app.play.cget('state')),'disabled')
             app.request_stop(); self.assertEqual(str(app.play.cget('state')),'disabled')
             app.events.put(('done',(True,False))); app.poll(); self.assertIsNone(app.worker)
         finally: root.destroy()
