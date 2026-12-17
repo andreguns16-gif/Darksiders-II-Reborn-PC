@@ -173,6 +173,9 @@ class Launcher:
             if kind=='log':
                 self.log.configure(state='normal'); self.log.insert('end',data+'\n'); self.log.see('end'); self.log.configure(state='disabled')
                 if '] READY |' in data and not self.stop.is_set(): self.ready=True; self.status.set('Servidor pronto • pode abrir o jogo')
+                if any(x in data for x in ('] PROBE_COMPLETE', '] WAIT_GAME_EXIT', '] STOP_REQUESTED', '] STOP requested', '] ERROR ', '] END |')):
+                    self.ready=False
+                    self.status.set('Finalizando / restaurando…')
                 if 'TLS_OK version=' in data: self.tls+=1
                 if 'LOCAL_GIFT_COMMITTED new=True' in data: self.gifts+=1
                 if 'RESTORE_FAILED' in data or 'ERROR ' in data or 'ERRO DO LAUNCHER' in data: self.status.set('Atenção: consulte o relatório')
@@ -191,8 +194,12 @@ class Launcher:
 def main():
     if os.name!='nt': raise SystemExit('Launcher Windows only')
     if not ctypes.windll.shell32.IsUserAnAdmin():
-        args=subprocess.list2cmdline([str(Path(__file__).resolve())]); result=ctypes.windll.shell32.ShellExecuteW(None,'runas',sys.executable,args,str(ROOT),1)
-        if result<=32: raise SystemExit('Elevação cancelada ou indisponível')
+        args=subprocess.list2cmdline([str(Path(__file__).resolve())])
+        execute=ctypes.windll.shell32.ShellExecuteW
+        execute.argtypes=[ctypes.c_void_p,ctypes.c_wchar_p,ctypes.c_wchar_p,ctypes.c_wchar_p,ctypes.c_wchar_p,ctypes.c_int]
+        execute.restype=ctypes.c_void_p
+        result=execute(None,'runas',sys.executable,args,str(ROOT),1)
+        if not result or result<=32: raise SystemExit('Elevação cancelada ou indisponível')
         return
     k=ctypes.WinDLL('kernel32',use_last_error=True); k.CreateMutexW.argtypes=[ctypes.c_void_p,ctypes.c_int,ctypes.c_wchar_p]; k.CreateMutexW.restype=ctypes.c_void_p; k.CloseHandle.argtypes=[ctypes.c_void_p]
     handle=k.CreateMutexW(None,False,r'Local\DS2-Reborn-Launcher'); error=ctypes.get_last_error()
