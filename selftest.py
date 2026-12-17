@@ -66,5 +66,36 @@ def http_test():
         assert any('HTTP_RESPONSE status=503' in x for x in logs),logs
     print('PASS HTTP metadata and redaction')
 
+def close_tests():
+    logs=[]
+    with tempfile.TemporaryDirectory() as td:
+        server,cert=probe.make_context(td)
+        client=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore',DeprecationWarning)
+            client.minimum_version=client.maximum_version=ssl.TLSVersion.TLSv1
+        client.set_ciphers(probe.CIPHERS); client.load_verify_locations(cafile=str(cert))
+        for clean in (True,False):
+            a,b=socket.socketpair(); local_logs=[]
+            def run():
+                with a: probe.serve_one(a,server,local_logs.append,http=True)
+            t=threading.Thread(target=run); t.start()
+            c=client.wrap_socket(b,server_hostname=probe.DOMAIN); c.settimeout(4)
+            if clean: c.unwrap().close()
+            else: c.close()
+            t.join(5); assert not t.is_alive()
+            expected='APP_TLS_CLOSE_NOTIFY' if clean else 'APP_TCP_EOF'
+            assert any(expected in x for x in local_logs),local_logs
+            assert any('decrypted_bytes=0' in x for x in local_logs),local_logs
+        print('PASS clean TLS close and TCP EOF')
+
+def remote_rows_test():
+    import struct
+    def row(addr,port):
+        return struct.pack('<6I',3,0,0,struct.unpack('<I',socket.inet_aton(addr))[0],socket.htons(port),99)
+    table=struct.pack('<I',2)+row('38.103.18.162',8443)+row('1.1.1.1',443)
+    assert probe.known_remote_rows(table)==[(99,'38.103.18.162',8443,3)]
+    print('PASS known remote filter')
+
 if __name__=='__main__':
-    tls_test(True); tls_test(False); recovery_test(); http_test()
+    tls_test(True); tls_test(False); recovery_test(); http_test(); close_tests(); remote_rows_test()

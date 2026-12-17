@@ -14,6 +14,7 @@ import struct
 import tempfile
 import time
 import warnings
+from contextlib import ExitStack
 
 DOMAIN = 'ds2.gds.thqconnect.com'
 MARKER = b'# DS2-REBORN-V010-LOCAL-PROBE'
@@ -291,37 +292,62 @@ def request_metadata(line):
     return f'HTTP_REQUEST method={method.decode()} path={safe_path} version={version.decode()} query_present={bool(sep)}'
 
 def probe_http(raw,tls,incoming,outgoing,log):
-    deadline=time.monotonic()+10
-    buf=bytearray()
+    # The first GDS socket may only be a connectivity check. Never log raw data.
+    deadline=time.monotonic()+15
+    buf=bytearray(); clear_count=0; wire_count=0
     def drain():
         while outgoing.pending: raw.sendall(outgoing.read())
+    def close_reply():
+        try: tls.unwrap()
+        except (ssl.SSLWantReadError,ssl.SSLWantWriteError,ssl.SSLZeroReturnError): pass
+        drain()
     try:
         while time.monotonic()<deadline and len(buf)<8192:
             raw.settimeout(max(.1,deadline-time.monotonic()))
             try:
                 data=tls.read(4096)
-                if not data: break
-                buf.extend(data)
+                if not data:
+                    log('APP_TLS_CLOSE_NOTIFY'); close_reply(); return False
+                clear_count+=len(data); buf.extend(data)
                 if b'\r\n' not in buf: continue
                 line=bytes(buf.split(b'\r\n',1)[0]); buf.clear()
                 info=request_metadata(line)
                 del line,data
                 if info is None:
-                    log('HTTP_UNRECOGNIZED_REQUEST_LINE (not logged)'); return False
+                    log('APP_UNRECOGNIZED_LINE (content not logged)'); return False
                 log(info)
                 tls.write(b'HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'); drain()
                 log('HTTP_RESPONSE status=503 diagnostic_only')
                 return True
             except ssl.SSLWantReadError:
                 drain(); encrypted=raw.recv(16384)
-                if not encrypted: break
-                incoming.write(encrypted)
+                if not encrypted:
+                    log('APP_TCP_EOF'); return False
+                wire_count+=len(encrypted); incoming.write(encrypted)
             except ssl.SSLWantWriteError: drain()
-        log('HTTP_NO_COMPLETE_REQUEST_LINE')
+            except ssl.SSLZeroReturnError:
+                log('APP_TLS_CLOSE_NOTIFY'); close_reply(); return False
+        log('APP_LINE_LIMIT_OR_DEADLINE')
+    except socket.timeout: log('APP_WAIT_TIMEOUT 15s')
     except (OSError,ssl.SSLError) as exc:
-        log(f'HTTP_IO_ERROR type={type(exc).__name__} errno={exc.errno}')
-    finally: buf.clear()
+        log(f'APP_IO_ERROR type={type(exc).__name__} errno={exc.errno} reason={getattr(exc,"reason",None)}')
+    finally:
+        log(f'APP_SUMMARY decrypted_bytes={clear_count} post_handshake_wire_bytes={wire_count} content_not_logged')
+        buf.clear()
     return False
+
+def known_remote_rows(data):
+    # Only the exact endpoints found in v0.3; no unrelated traffic is reported.
+    if len(data)<4: return []
+    count=struct.unpack_from('<I',data)[0]
+    if count>(len(data)-4)//24: raise RuntimeError('Truncated TCP table')
+    result=[]
+    for i in range(count):
+        state,local,lp,remote,rp,pid=struct.unpack_from('<6I',data,4+i*24)
+        addr=socket.inet_ntoa(struct.pack('<I',remote)); port=socket.ntohs(rp & 0xffff)
+        if pid and (addr,port) in {('38.103.18.186',443),('38.103.18.162',8443)}:
+            result.append((pid,addr,port,state))
+    return result
 
 def serve_one(raw,ctx,log,http=False):
     incoming,outgoing=ssl.MemoryBIO(),ssl.MemoryBIO()
@@ -371,7 +397,7 @@ def main():
     if os.name!='nt': raise SystemExit('Windows only (except module-level self-test)')
     if not ctypes.windll.shell32.IsUserAnAdmin(): raise SystemExit('Run TESTAR.bat or RESTAURAR.bat as administrator.')
     path=Path(os.environ['SystemRoot'])/'System32/drivers/etc/hosts'
-    logpath=ROOT/('gds-http-test-'+dt.datetime.now().strftime('%Y%m%d-%H%M%S')+'.txt')
+    logpath=ROOT/('gds-session-test-'+dt.datetime.now().strftime('%Y%m%d-%H%M%S')+'.txt')
     def log(msg):
         line=f'[{dt.datetime.now():%H:%M:%S}] {msg}'
         print(line,flush=True)
@@ -389,7 +415,7 @@ def main():
     original=None
     swap_started=False
     copy_digest=None
-    log('DS2 v0.15 | GDS HTTP metadata | root CA only | loopback | no auth or credential logging')
+    log('DS2 v0.16 | repeated GDS TLS sessions | root CA only | loopback | no auth or credential logging')
     log('OPENSSL '+ssl.OPENSSL_VERSION)
     with tempfile.TemporaryDirectory(prefix='ds2-local-tls-') as folder:
         try:
@@ -415,34 +441,44 @@ def main():
             if game_running(): raise RuntimeError('Game started before swap; cancelled')
             swap_started=True
             copy_digest=swap_exe(original,data,patched,log)
-            with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as listener:
-                listener.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
-                listener.bind(('127.0.0.1',443)); listener.listen(4)
-                log('LISTEN 127.0.0.1:443')
+            with ExitStack() as stack:
+                listeners=[]
+                for port in (443,8443):
+                    listener=stack.enter_context(socket.socket(socket.AF_INET,socket.SOCK_STREAM))
+                    listener.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
+                    listener.bind(('127.0.0.1',port)); listener.listen(8); listeners.append(listener)
+                    log(f'LISTEN 127.0.0.1:{port}')
                 install(path); added=True; flush()
                 for name in (DOMAIN,DOMAIN+'.'):
                     resolved=socket.getaddrinfo(name,443,socket.AF_INET,socket.SOCK_STREAM)
                     if {x[4][0] for x in resolved}!={'127.0.0.1'}: raise RuntimeError('GDS does not resolve exclusively to loopback')
-                log('READY | start via Steam normally. Close game before Q. Auto-stop 600s')
+                log('READY | start via Steam normally; visit Serpent Tome; close game and press Q | auto-stop 600s')
                 deadline=time.monotonic()+600
+                seen=set(); next_poll=0; sessions=0; poll_error=False
                 while time.monotonic()<deadline:
                     if msvcrt.kbhit() and msvcrt.getwch().lower()=='q':
-                        if game_running():
-                            log('STOP_DEFERRED: feche o jogo e pressione Q novamente')
+                        if game_running(): log('STOP_DEFERRED: feche o jogo e pressione Q novamente')
                         else: break
-                    if not select.select([listener],[],[],0.2)[0]: continue
-                    raw,peer=listener.accept()
-                    with raw:
-                        log(f'TCP_INCOMING peerPort={peer[1]}')
-                        if not owner_is_game(peer[1],443,original,copy_digest,log): continue
-                        log('TCP_ACCEPT owner=Darksiders2.exe (patched)')
-                        serve_one(raw,ctx,log,http=True)
-                        log("PROBE_COMPLETE: close game then press Q; no service emulation")
-                        break
-                # The test is intentionally single-shot. Allow time to close before restoring.
-                close_deadline=time.monotonic()+120
-                while game_running() and time.monotonic()<close_deadline:
-                    time.sleep(1)
+                    if time.monotonic()>=next_poll:
+                        next_poll=time.monotonic()+.5
+                        try:
+                            for row in known_remote_rows(tcp_table()):
+                                if row in seen: continue
+                                pid,addr,port,state=row; proc=image_path(pid)
+                                if proc is not None and same_path(proc,original):
+                                    seen.add(row); log(f'KNOWN_REMOTE_GAME pid={pid} endpoint={addr}:{port} tcp_state={state}')
+                        except (OSError,RuntimeError):
+                            if not poll_error: log('REMOTE_POLL_ERROR'); poll_error=True
+                    ready=select.select(listeners,[],[],.2)[0]
+                    for listener in ready:
+                        raw,peer=listener.accept(); port=listener.getsockname()[1]
+                        with raw:
+                            log(f'TCP_INCOMING local={port} peerPort={peer[1]}')
+                            if not owner_is_game(peer[1],port,original,copy_digest,log): continue
+                            sessions+=1; log(f'SESSION_BEGIN id={sessions} port={port}')
+                            serve_one(raw,ctx,log,http=True)
+                            log(f'SESSION_END id={sessions} | listening continues')
+                log(f'PROBE_COMPLETE sessions={sessions}')
         except KeyboardInterrupt: log('STOP requested')
         except Exception as exc: log(f'ERROR {type(exc).__name__}: {exc}')
         finally:

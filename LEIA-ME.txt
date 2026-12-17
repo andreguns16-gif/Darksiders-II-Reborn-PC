@@ -1,29 +1,35 @@
-Darksiders II Reborn PC v0.15 - GDS HTTP Discovery
+Darksiders II Reborn PC v0.16 - GDS Session Discovery
 
-Prova experimental, ainda nao implementa a API ou o envio de presentes.
-Usa a mesma troca temporaria da raiz CA que funcionou na v0.14.
-Somente 127.0.0.1:443, dominio GDS; TLS 1.0 restrito ao contexto local.
-Nao instala certificados no Windows, nao modifica Steam ou conquistas.
+Diagnostico experimental. Nao implementa API, autenticacao ou presentes.
+Mantem a troca temporaria da raiz CA validada na v0.14/0.15. Nao instala
+certificados no Windows ou altera Steam/conquistas. TLS 1.0 apenas local.
+Escuta 127.0.0.1:443 e :8443; redireciona somente o dominio GDS conhecido.
+Mantem a escuta apos cada sessao, ate Q ou limite de 600 segundos.
 
-1. Feche o jogo e mantenha a Steam aberta.
+1. Feche o jogo e mantenha a Steam aberta. Extraia em pasta nova.
 2. Execute INSTALAR.bat (Python 3.12/3.13 com py e cryptography).
-3. Execute TESTAR.bat como administrador, confirme SIM.
-4. Quando READY aparecer, inicie o jogo pela Steam.
-5. Aguarde HTTP_REQUEST ou PROBE_COMPLETE; feche o jogo.
-6. Pressione Q se solicitado; aguarde EXE_RESTORE_OK.
-7. Revise e envie gds-http-test-*.txt.
+3. Execute TESTAR.bat como administrador e confirme SIM.
+4. Quando READY aparecer, inicie o jogo pela Steam e tente Serpent Tome.
+5. Mesmo que SESSION_END apareca, continue o teste por cerca de um minuto.
+6. Feche o jogo, pressione Q; aguarde EXE_RESTORE_OK.
+7. Revise e envie gds-session-test-*.txt.
 
-A sonda registra apenas metodo HTTP permitido, versao, segmentos de rota
-conhecidos e presenca de query. Segmentos desconhecidos sao ocultados.
-Nao registra valores de query, cabecalhos, cookies, tickets nem corpos.
-A resposta 503 e deliberada: nao simula sucesso, autenticacao nem GDS.
-O jogo pode exibir erro de rede ou fechar. Nao use para jogar normalmente.
+APP_TLS_CLOSE_NOTIFY: encerramento TLS; APP_TCP_EOF: fim do fluxo TCP;
+APP_WAIT_TIMEOUT: nenhum pedido completo dentro do limite;
+HTTP_REQUEST: linha HTTP reconhecida, valores sensiveis omitidos.
+APP_SUMMARY informa apenas contagem de bytes, nunca conteudo.
+KNOWN_REMOTE_GAME: conexao observada com um dos dois IPs da v0.3.
+A observacao TCP e periodica entre sessoes; pode perder conexoes breves.
+As conexoes remotas nao sao redirecionadas nem interceptadas por este teste.
+Nao grava valores de query, cabecalhos, cookies, tickets, corpos ou chaves.
+Se houver HTTP reconhecido, responde 503 deliberadamente, sem simular sucesso.
 
 A ferramenta modifica temporariamente o executavel e o arquivo hosts.
 Se interrompida, feche o jogo e execute RESTAURAR.bat como administrador.
-Nao apague backups ou journal. Se falhar, preserve-os; a verificacao
-original SHA256 esperada e 39fed14186c343fdf7f7d87b6fa779247a715347084d9e14a2708a0d7bf951b9.
-Nao abra o jogo enquanto a restauracao estiver pendente.
+Nao apague backups ou journal. Se falhar, preserve-os. SHA256 esperado:
+39fed14186c343fdf7f7d87b6fa779247a715347084d9e14a2708a0d7bf951b9
+Nao abra o jogo enquanto a restauracao estiver pendente. O jogo pode fechar.
 
-Testes locais: TLS aceito/rejeitado, resposta HTTP 503, redacao de dados,
-backup/restauracao em arquivo simulado. Windows/jogo real nao testado.
+Testes locais: TLS aceito/rejeitado, HTTP 503 e redacao de valores,
+encerramento TLS e TCP, filtro de IPs e restauracao em arquivo simulado.
+Loop de escuta Windows e jogo real ainda nao testados.
