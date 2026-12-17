@@ -442,7 +442,7 @@ def main():
     if os.name!='nt': raise SystemExit('Windows only (except module-level self-test)')
     if not ctypes.windll.shell32.IsUserAnAdmin(): raise SystemExit('Run TESTAR.bat or RESTAURAR.bat as administrator.')
     path=Path(os.environ['SystemRoot'])/'System32/drivers/etc/hosts'
-    logpath=ROOT/('local-pair-test-'+dt.datetime.now().strftime('%Y%m%d-%H%M%S')+'.txt')
+    logpath=ROOT/('send-validation-test-'+dt.datetime.now().strftime('%Y%m%d-%H%M%S')+'.txt')
     def log(msg):
         line=f'[{dt.datetime.now():%H:%M:%S}] {msg}'
         print(line,flush=True)
@@ -460,7 +460,7 @@ def main():
     original=None
     swap_started=False
     copy_digest=None
-    log('DS2 v0.23 | optional operator-authorized local pair | loopback | no auth or credential logging')
+    log('DS2 v0.24 | optional local outbox validation | loopback | no auth or credential logging')
     log('OPENSSL '+ssl.OPENSSL_VERSION)
     with tempfile.TemporaryDirectory(prefix='ds2-local-tls-') as folder:
         try:
@@ -488,15 +488,15 @@ def main():
             log('PATCH_SCOPE_OK: only three server trust PEM slots changed; DS2 client certificate and binary size unchanged')
             if backup_path(original).exists() or journal_path(original).exists(): raise RuntimeError('Backup or journal exists; run RESTAURAR.bat')
             if input('Jogo fechado? Digite SIM para autorizar a troca temporaria: ').strip().upper()!='SIM': raise RuntimeError('Cancelled')
-            mode=input('Modo: ENTER = diagnostico; LOCAL = duas contas autorizadas neste PC: ').strip().upper()
-            if mode=='LOCAL':
+            mode=input('Modo: ENTER = diagnostico; ENVIO = validar gravacao local do presente: ').strip().upper()
+            if mode=='ENVIO':
                 from local_pair import LocalPair
-                print('Sem autenticacao Steam no servidor. Use apenas com duas contas autorizadas, neste PC, mesmo banco. Nao exponha portas. Faca backup dos saves.')
-                if input('Ambos consentiram e podem jogar neste mesmo PC? Digite ACEITO: ').strip().upper()!='ACEITO': raise RuntimeError('Local pair cancelled')
-                active=input('SteamID64 da conta que vai jogar AGORA (17 digitos): ').strip()
-                other=input('SteamID64 da outra conta autorizada (17 digitos): ').strip()
+                print('Somente sua conta precisa entrar no jogo. O presente fica no banco local, sem entrega ao amigo. Use um amigo que autorizou o teste e um item descartavel. Faca backup do save. Nao exponha portas.')
+                if input('Voce aceita o teste local sem entrega remota, com destinatario consentindo? Digite ACEITO: ').strip().upper()!='ACEITO': raise RuntimeError('Local pair cancelled')
+                active=input('Seu SteamID64 (17 digitos): ').strip()
+                other=input('SteamID64 do amigo autorizado (17 digitos; nao precisa entrar neste PC): ').strip()
                 protocol.local_pair=LocalPair(ROOT/'mailbox-local.sqlite3','/steam/'+active,'/steam/'+other)
-                log('LOCAL_PAIR_ENABLED operator authorization only; no Steam identity verification; private database')
+                log('LOCAL_OUTBOX_ENABLED operator authorization only; no Steam identity verification or remote delivery; private database')
             elif mode=='':
                 log('DIAGNOSTIC_MODE no writes')
             else: raise RuntimeError('Unknown mode; cancelled')
@@ -553,6 +553,6 @@ def main():
             if swap_started:
                 try: restore_with_retry(original,log)
                 except Exception as exc: log(f'EXE_RESTORE_FAILED {exc}; close game and run RESTAURAR.bat; backup preserved')
-            log('END | local test; no Steam authentication; database retained if enabled')
+            log('END | local send validation; no Steam authentication or remote delivery; database retained if enabled')
 
 if __name__=='__main__': main()

@@ -1,45 +1,34 @@
-Darksiders II Reborn PC v0.23 — Local Pair (EXPERIMENTAL)
+Darksiders II Reborn PC v0.24 — Validacao de envio local (experimental)
 
-A v0.22 confirmou o formato BOD/base64. Esta versao integra SQLite,
-sem alterar conquistas, inventario ou arquivos de save diretamente.
+Adaptacao da v0.23: somente o remetente precisa abrir o jogo neste PC.
+O destinatario nao precisa entrar no jogo nem fornecer credenciais.
+O servidor aceita somente um presente real do jogo para o destinatario
+consentindo, apos consulta da caixa postal do remetente, com verificacao
+de formato e commit SQLite. A resposta de escrita e experimental no PC.
+NAO existe entrega remota: o presente fica no banco local. A conquista
+pode ou nao desbloquear. Este teste nao comprova entrega ao destinatario.
+Nao altera conquistas, inventario ou save diretamente. O jogo pode remover
+o item ao aceitar a resposta. Use apenas um item descartavel.
 
-ATENCAO: LOCALHOST APENAS. Nao existe autenticacao Steam validada no
-servidor, nem entrega entre PCs. Nao abra portas nem compartilhe o banco.
-O modo LOCAL exige dois participantes consentindo e jogando neste mesmo
-PC, alternadamente, com o mesmo banco. Nao use contas de terceiros sem
-permissao. Faca backup dos saves dos dois antes de qualquer teste; use
-apenas um item descartavel. O jogo pode perder o item se a resposta ou
-entrega falhar; nao restaure saves para duplicar presentes.
+1. Extraia em uma pasta privada. Execute INSTALAR.bat.
+2. Faca backup do save, feche jogo e SAM.
+3. Execute TESTAR.bat como administrador. Digite SIM, ENVIO, ACEITO.
+4. Digite seu SteamID64 e o SteamID64 do amigo que autorizou o teste.
+   Apenas os IDs de 17 digitos. Nao informe senhas, tokens ou tickets.
+5. Abra o jogo pela Steam, acesse Online Inbox, Add Gift, selecione o
+   amigo e envie um unico equipamento descartavel.
+6. Registre a mensagem de envio, inventario e estado da Pay It Forward.
+7. Feche o jogo, pressione Q e envie apenas send-validation-test-*.txt.
+   Mantenha mailbox-local.sqlite3 privado e intacto.
 
-1. Extraia em pasta local privada. Execute INSTALAR.bat.
-2. Feche jogo e SAM. Execute TESTAR.bat como administrador.
-3. Digite SIM, LOCAL e ACEITO. Informe SteamID64 de quem joga agora e
-   da outra conta (17 digitos cada). Nao informe senha, token ou ticket.
-   ENTER no menu de modo mantem diagnostico sem gravar.
-4. Abra o jogo na Steam com a conta ativa. Entre em Online Inbox antes
-   de enviar. Escolha o outro participante e envie um unico item.
-5. Registre a mensagem do jogo, inventario e eventual conquista. Feche
-   o jogo, pressione Q e envie apenas local-pair-test-*.txt.
-6. Se houve gravacao, mantenha a pasta e mailbox-local.sqlite3. Para
-   receber, feche a Steam, troque para a outra conta de forma autorizada,
-   repita 2-3 com os IDs invertidos e use o mesmo banco. Abra Online Inbox.
-   Nao envie outro presente no teste de recebimento. Registre a tela.
-   Salve normalmente se receber o item. Envie somente o novo log.
+LOCAL_GIFT_COMMITTED indica commit SQLite, nao entrega remota.
+O modo diagnostico (ENTER) nao grava. O modo ENVIO mantem a protecao
+contra sobrescrita, duplicacao e destinatario nao autorizado da v0.23.
+Nao restaure saves para duplicar itens. Nao exponha portas a internet.
+Identidade declarada pelo operador, nao autenticada pela Steam.
+TLS 1.0 e CA RSA1024 sao exclusivamente para compatibilidade local.
+Se restauracao falhar, feche o jogo e execute RESTAURAR.bat desta versao
+como administrador. Nao publique certificados, backups, banco ou exe.
 
-LOCAL_GIFT_COMMITTED significa commit SQLite, nao recebimento confirmado.
-LOCAL_GIFT_REMOVED_FROM_QUEUE significa retirada da fila, nao confirma
-resgate no inventario. A entrada fica arquivada; nao a reimporte.
-Identidades sao declaradas pelo operador e conferidas contra a consulta
-local, nao autenticadas. Uma chave nova por execucao; repeticoes iguais
-nao duplicam, conflitos sao recusados. A API de login permanece 503.
-O formato de resposta de escrita e leitura nao vazia vem da referencia
-PS3 e ainda precisa ser validado no PC. Operacoes em lote ou desconhecidas
-continuam bloqueadas. O banco contem IDs e dados do presente; nao envie.
-
-TLS 1.0 e CA RSA1024 sao somente para compatibilidade local experimental.
-O executavel original e hosts sao restaurados ao final. Se falhar, feche
-o jogo e execute RESTAURAR.bat como administrador. Nao publique a pasta
-de teste, certificados, banco, backups ou executavel.
-
-Referencia de protocolo (PS3):
+Referencia de protocolo PS3:
 https://github.com/frrstgvmp/darksiders2-ps3-mail-server/blob/main/docs/PROTOCOL.md
