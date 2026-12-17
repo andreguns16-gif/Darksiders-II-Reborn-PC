@@ -13,6 +13,8 @@ import uuid
 import probe
 from steam_entry_test import checked_command
 import release_config
+import runtime_support
+import tempfile
 
 ROOT = Path(sys.executable if getattr(sys,'frozen',False) else __file__).resolve().parent
 
@@ -89,7 +91,7 @@ def worker(name):
     if not ctypes.windll.shell32.IsUserAnAdmin():
         raise RuntimeError('Server must run elevated')
     game = (ROOT.parent / 'Darksiders2.exe').resolve(strict=True)
-    hosts = Path(os.environ['SystemRoot']) / 'System32/drivers/etc/hosts'
+    hosts = runtime_support.hosts_path()
     def announce(original, digest):
         if original != game:
             raise RuntimeError('Unexpected executable')
@@ -121,13 +123,14 @@ def wrapper(args):
                 print(line, flush=True)
                 out.write(line + '\n'); out.flush()
             try:
-                log('STEAM_REBORN v0.29 experimental')
+                log('STEAM_REBORN v0.30 experimental')
                 command, cwd = checked_command(args, ROOT)
                 log('ORIGINAL_SHA256_OK; STEAM_COMMAND_OK')
                 if not release_config.has_consent(ROOT,Path(command[0])):
                     raise RuntimeError('Run CONFIGURAR.bat once before Steam launch')
                 if probe.game_running():
                     raise RuntimeError('Close game before starting')
+                release_config.require_clean(Path(command[0]),runtime_support.hosts_path())
                 session = ROOT / 'steam-sessions' / uuid.uuid4().hex
                 session.mkdir(parents=True, exist_ok=False)
                 elevate(session)
@@ -142,7 +145,7 @@ def wrapper(args):
                 else:
                     raise RuntimeError('Server readiness timeout; close server or let it restore')
                 log('SERVER_READY; TEMPORARY_EXE_AND_BACKUP_VERIFIED')
-                child = subprocess.Popen(command, cwd=cwd, shell=False)
+                child = runtime_support.launch_game(command,cwd)
                 log('GAME_PROCESS_STARTED')
                 code = child.wait()
                 log('GAME_EXIT code=' + str(code))
@@ -166,11 +169,19 @@ def main():
     probe.ROOT = ROOT
     if sys.argv[1:] == ['--check']:
         import ssl, sqlite3, cryptography
+        with tempfile.TemporaryDirectory(prefix='reborn-check-') as folder:
+            probe.make_context(folder,dual=True)
+        with sqlite3.connect(':memory:') as db:
+            assert db.execute('SELECT 1').fetchone()==(1,)
         print('Runtime OK', ssl.OPENSSL_VERSION, sqlite3.sqlite_version, cryptography.__version__)
+        return 0
+    if sys.argv[1:] == ['--status']:
+        game=ROOT.parent/'Darksiders2.exe'
+        print(json.dumps(release_config.status(ROOT,game,runtime_support.hosts_path()),indent=2))
         return 0
     if sys.argv[1:] in (['--configure'],['--disable'],['--recover']):
         game=(ROOT.parent/'Darksiders2.exe').resolve()
-        hosts=Path(os.environ['SystemRoot'])/'System32/drivers/etc/hosts'
+        hosts=runtime_support.hosts_path()
         with mutex(r'Local\DS2-Reborn-SteamEntry'), mutex(r'Local\DS2-Reborn-Portable'):
             if probe.game_running(): raise RuntimeError('Close Darksiders II first')
             if sys.argv[1]=='--recover':

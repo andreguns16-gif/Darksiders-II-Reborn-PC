@@ -37,3 +37,6 @@ reborn-consent.json
 .build-venv/
 build029/
 dist029/
+
+build030/
+dist030/

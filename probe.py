@@ -1,5 +1,6 @@
 import argparse
 import protocol
+import runtime_support
 import ctypes
 import csv
 import hashlib
@@ -113,7 +114,7 @@ def make_context(folder, dual=False):
     return gds,rootfile
 
 def flush():
-    subprocess.run(['ipconfig','/flushdns'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=False)
+    runtime_support.run_system('ipconfig.exe',['/flushdns'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=False)
 
 def restore(path, log):
     data = path.read_bytes()
@@ -256,7 +257,7 @@ def owner_is_game(peerport,localport,original,digest,log):
     log('OWNER_TCP_ROW_NOT_FOUND'); return False
 
 def game_running():
-    result=subprocess.run(['tasklist','/FI','IMAGENAME eq Darksiders2.exe','/FO','CSV','/NH'],capture_output=True,text=True,errors='replace',timeout=10)
+    result=runtime_support.run_system('tasklist.exe',['/FI','IMAGENAME eq Darksiders2.exe','/FO','CSV','/NH'],capture_output=True,text=True,errors='replace',timeout=10)
     if result.returncode: raise RuntimeError('tasklist failed; refusing executable changes')
     return any(row and row[0].lower()=='darksiders2.exe' for row in csv.reader(result.stdout.splitlines()))
 
@@ -443,7 +444,7 @@ def main(on_ready=None, confirm_auto=None):
         ap.error('Auto local requires --exe; --start-game requires --auto-local; restore is separate')
     if os.name!='nt': raise SystemExit('Windows only (except module-level self-test)')
     if not ctypes.windll.shell32.IsUserAnAdmin(): raise SystemExit('Run TESTAR.bat or RESTAURAR.bat as administrator.')
-    path=Path(os.environ['SystemRoot'])/'System32/drivers/etc/hosts'
+    path=runtime_support.hosts_path()
     logpath=ROOT/('send-validation-test-'+dt.datetime.now().strftime('%Y%m%d-%H%M%S')+'.txt')
     def log(msg):
         line=f'[{dt.datetime.now():%H:%M:%S}] {msg}'
@@ -464,7 +465,7 @@ def main(on_ready=None, confirm_auto=None):
     original=None
     swap_started=False
     copy_digest=None
-    log('DS2 v0.29-release-alpha | loopback | no auth or credential logging')
+    log('DS2 v0.30-portable-alpha | loopback | no auth or credential logging')
     log('OPENSSL '+ssl.OPENSSL_VERSION)
     with tempfile.TemporaryDirectory(prefix='ds2-local-tls-') as folder:
         try:

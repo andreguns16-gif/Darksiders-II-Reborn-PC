@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import probe
 
-VERSION = '0.29-alpha'
+VERSION = '0.30-alpha'
 NAME = 'reborn-consent.json'
 
 def consent_record(game):
@@ -25,7 +25,7 @@ def require_clean(game, hosts):
 
 def enable(root, game, hosts, ask=input):
     require_clean(game,hosts)
-    print('Reborn v0.29: modifies three certificate slots and hosts temporarily. No remote delivery. The game can consume the item. Use a consenting friend and disposable item; back up your save. UAC remains required each session.')
+    print('Reborn v0.30: modifies three certificate slots and hosts temporarily. No remote delivery. The game can consume the item. Use a consenting friend and disposable item; back up your save. UAC remains required each session.')
     if ask('To authorize this installation, type SIM: ').strip().upper()!='SIM':
         return False
     with tempfile.NamedTemporaryFile(mode='w',encoding='utf-8',dir=root,delete=False) as f:
@@ -41,3 +41,18 @@ def enable(root, game, hosts, ask=input):
 def disable(root,game,hosts):
     require_clean(game,hosts)
     (root/NAME).unlink(missing_ok=True)
+
+
+def status(root,game,hosts):
+    """Read-only diagnostic; no user identifiers or game paths in the result."""
+    def state(path):
+        if not path.is_file(): return 'missing'
+        return 'original' if probe.digest_file(path)==probe.EXPECTED else 'different'
+    try:
+        result={'version':VERSION,'executable':state(game),'backup':state(probe.backup_path(game)),
+                'journal_present':probe.journal_path(game).exists(),'hosts_marker':probe.MARKER in hosts.read_bytes(),
+                'consent':has_consent(root,game)}
+        result['clean']=result['executable']=='original' and result['backup']=='missing' and not result['journal_present'] and not result['hosts_marker']
+        return result
+    except OSError as exc:
+        return {'version':VERSION,'clean':False,'error':type(exc).__name__}
