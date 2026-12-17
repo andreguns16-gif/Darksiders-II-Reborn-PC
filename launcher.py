@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 import probe
 
-VERSION = '0.25-alpha'
+VERSION = '0.25-alpha.2'
 ROOT = Path(__file__).resolve().parent
 STEAM_URI = 'steam://rungameid/50650'
 
@@ -76,38 +76,82 @@ class Launcher:
         self.exe=tk.StringVar(value=str(discover() or '')); self.mode=tk.StringVar(value='diag')
         self.own=tk.StringVar(); self.friend=tk.StringVar(); self.consent=tk.BooleanVar(); self.gift_consent=tk.BooleanVar()
         self.status=tk.StringVar(value='Aguardando configuração'); self.metrics=tk.StringVar(value='TLS: 0 | Presentes gravados: 0'); self.gifts=0
-        root.title('Darksiders II Reborn PC | v'+VERSION); root.geometry('860x700'); root.minsize(760,620)
-        style=ttk.Style(root); style.theme_use('clam'); root.configure(bg='#14171d')
-        style.configure('.',background='#14171d',foreground='#e5e7eb',fieldbackground='#252a34')
-        style.configure('TButton',background='#2f3b4b',padding=7); style.map('TButton',background=[('active','#465d76')])
-        style.configure('Title.TLabel',font=('Segoe UI',24,'bold'),foreground='#e0b77a')
-        style.configure('Status.TLabel',font=('Segoe UI',12,'bold'),foreground='#e0b77a')
-        f=ttk.Frame(root,padding=18); f.pack(fill='both',expand=True); f.columnconfigure(0,weight=1); f.rowconfigure(10,weight=1)
-        ttk.Label(f,text='DARKSIDERS II  /  REBORN',style='Title.TLabel').grid(row=0,column=0,columnspan=3,sticky='w')
-        ttk.Label(f,text='v0.25 alpha • Steam 50650 • somente localhost • teste privado').grid(row=1,column=0,columnspan=3,sticky='w',pady=(0,14))
-        ttk.Label(f,text='Executável original').grid(row=2,column=0,sticky='w')
-        self.path_entry=ttk.Entry(f,textvariable=self.exe); self.path_entry.grid(row=3,column=0,sticky='ew')
-        self.browse=ttk.Button(f,text='Procurar…',command=self.pick); self.browse.grid(row=3,column=1,padx=5)
-        self.detect=ttk.Button(f,text='Detectar Steam',command=self.auto); self.detect.grid(row=3,column=2)
-        modes=ttk.Frame(f); modes.grid(row=4,column=0,columnspan=3,sticky='w',pady=10)
-        self.diag=ttk.Radiobutton(modes,text='Diagnóstico (somente leitura)',variable=self.mode,value='diag',command=self.refresh); self.diag.pack(side='left')
-        self.send=ttk.Radiobutton(modes,text='Envio local experimental',variable=self.mode,value='send',command=self.refresh); self.send.pack(side='left',padx=12)
-        ids=ttk.Frame(f); ids.grid(row=5,column=0,columnspan=3,sticky='ew'); ids.columnconfigure((1,3),weight=1)
-        ttk.Label(ids,text='Seu SteamID64').grid(row=0,column=0); self.own_entry=ttk.Entry(ids,textvariable=self.own,width=20); self.own_entry.grid(row=0,column=1,sticky='ew',padx=6)
-        ttk.Label(ids,text='Amigo autorizado').grid(row=0,column=2); self.friend_entry=ttk.Entry(ids,textvariable=self.friend,width=20); self.friend_entry.grid(row=0,column=3,sticky='ew',padx=6)
-        self.cb=ttk.Checkbutton(f,text='Fechei o jogo, fiz backup do save e autorizo a alteração temporária.',variable=self.consent,command=self.refresh); self.cb.grid(row=6,column=0,columnspan=3,sticky='w',pady=(10,0))
-        self.gc=ttk.Checkbutton(f,text='Amigo consentiu; item descartável; aceito gravação local SEM entrega remota.',variable=self.gift_consent,command=self.refresh); self.gc.grid(row=7,column=0,columnspan=3,sticky='w')
-        actions=ttk.Frame(f); actions.grid(row=8,column=0,columnspan=3,sticky='ew',pady=12)
-        self.start=ttk.Button(actions,text='Iniciar servidor',command=lambda:self.begin(False)); self.start.pack(side='left')
-        self.play=ttk.Button(actions,text='Abrir jogo',command=self.launch_game); self.play.pack(side='left',padx=5)
-        self.halt=ttk.Button(actions,text='Parar / restaurar',command=self.request_stop); self.halt.pack(side='left')
-        self.recover=ttk.Button(actions,text='Recuperar',command=lambda:self.begin(True)); self.recover.pack(side='left',padx=5)
-        ttk.Button(actions,text='Abrir relatórios',command=lambda:os.startfile(str(ROOT))).pack(side='right')
-        st=ttk.Frame(f); st.grid(row=9,column=0,columnspan=3,sticky='ew'); ttk.Label(st,textvariable=self.status,style='Status.TLabel').pack(side='left'); ttk.Label(st,textvariable=self.metrics).pack(side='right')
-        self.log=tk.Text(f,bg='#0c1016',fg='#b9c7d8',font=('Consolas',10),wrap='word',state='disabled',height=15); self.log.grid(row=10,column=0,columnspan=3,sticky='nsew',pady=(8,0))
-        ttk.Label(f,text='TLS legado • não exponha portas • sem autenticação Steam no servidor').grid(row=11,column=0,columnspan=3,sticky='w',pady=(8,0))
+        root.title('Darksiders II Reborn PC | '+VERSION); root.geometry('1100x790'); root.minsize(960,710)
+        bg='#101019'; panel='#1b1b29'; gold='#e4b86e'; muted='#aaa4bc'; ink='#f3e9dc'; edge='#49405d'
+        root.configure(bg=bg)
+        style=ttk.Style(root); style.theme_use('clam')
+        style.configure('.',background=panel,foreground=ink,fieldbackground='#10111b',font=('Segoe UI',10))
+        style.configure('TEntry',fieldbackground='#10111b',foreground=ink,insertcolor=ink,bordercolor=edge,padding=6)
+        style.configure('TButton',background='#302b41',foreground=ink,bordercolor=edge,padding=8)
+        style.map('TButton',background=[('disabled','#1c1b27'),('active','#55466a')],foreground=[('disabled','#777185')])
+        style.configure('Gold.TButton',background=gold,foreground='#21160b',font=('Segoe UI',11,'bold'),padding=12)
+        style.map('Gold.TButton',background=[('disabled','#39313e'),('active','#f5ce8a')],foreground=[('disabled','#9b8e9e')])
+        for name in ('TCheckbutton','TRadiobutton'):
+            style.configure(name,background=panel,foreground=ink,indicatorcolor='#332746')
+            style.map(name,background=[('active',panel)],foreground=[('disabled','#827b91')],indicatorcolor=[('selected','#9373ba')])
+        def label(parent,text='',**kw):
+            return tk.Label(parent,text=text,bg=panel,fg=ink,anchor='w',**kw)
+        def section(parent,title):
+            outer=tk.Frame(parent,bg=panel,highlightbackground=edge,highlightthickness=1)
+            label(outer,title,font=('Georgia',15,'bold')).pack(fill='x',padx=13,pady=(10,6))
+            inner=tk.Frame(outer,bg=panel); inner.pack(fill='both',expand=True,padx=13,pady=(0,12))
+            return outer,inner
+        shell=tk.Frame(root,bg=bg); shell.pack(fill='both',expand=True,padx=18,pady=14)
+        header=tk.Frame(shell,bg=bg); header.pack(fill='x',pady=(0,10))
+        emblem=tk.Canvas(header,width=66,height=66,bg=bg,highlightthickness=0); emblem.pack(side='left',padx=(0,12))
+        emblem.create_oval(5,5,61,61,outline=gold,width=1); emblem.create_polygon(33,1,64,33,33,65,2,33,outline='#675185',fill='',width=2)
+        emblem.create_polygon(33,13,48,26,42,47,33,55,24,47,18,26,fill='#342942',outline=gold,width=1)
+        emblem.create_line(23,30,30,34,36,34,43,30,fill='#d5b4ff',width=2)
+        titles=tk.Frame(header,bg=bg); titles.pack(side='left',fill='x',expand=True)
+        tk.Label(titles,text='DARKSIDERS II  /  REBORN',bg=bg,fg=gold,font=('Georgia',24,'bold'),anchor='w').pack(fill='x')
+        tk.Label(titles,text='PC  •  Tomo da Serpente  •  Validação local de Pay It Forward',bg=bg,fg=muted,font=('Segoe UI',11),anchor='w').pack(fill='x')
+        tk.Label(header,text='STEAM 50650\n'+VERSION+'  |  LOCAL',bg=bg,fg=gold,font=('Consolas',10),justify='right').pack(side='right')
+        tk.Frame(shell,bg=gold,height=1).pack(fill='x',pady=(0,12))
+        tk.Label(shell,text='PROJETO DE PRESERVAÇÃO  •  TLS legado  •  Sem autenticação Steam no servidor  •  Uso experimental privado',bg=bg,fg=muted,font=('Segoe UI',9),anchor='center').pack(side='bottom',fill='x',pady=(10,0))
+        body=tk.Frame(shell,bg=bg); body.pack(fill='both',expand=True); body.columnconfigure(0,weight=1); body.columnconfigure(1,minsize=270); body.rowconfigure(0,weight=1)
+        left=tk.Frame(body,bg=bg); left.grid(row=0,column=0,sticky='nsew',padx=(0,12)); right=tk.Frame(body,bg=bg); right.grid(row=0,column=1,sticky='nsew')
+        outer,f=section(left,'01  /  Instalação do jogo'); outer.pack(fill='x',pady=(0,8)); f.columnconfigure(0,weight=1)
+        self.path_entry=ttk.Entry(f,textvariable=self.exe); self.path_entry.grid(row=0,column=0,sticky='ew')
+        self.detect=ttk.Button(f,text='Detectar Steam',command=self.auto); self.detect.grid(row=0,column=1,padx=5)
+        self.browse=ttk.Button(f,text='Procurar…',command=self.pick); self.browse.grid(row=0,column=2)
+        label(f,'SHA-256 e backup verificados ao iniciar. Apenas a edição original de 2012.',font=('Segoe UI',9)).grid(row=1,column=0,columnspan=3,sticky='w',pady=(5,0))
+        outer,f=section(left,'02  /  Modo de operação'); outer.pack(fill='x',pady=(0,8)); f.columnconfigure((0,1),weight=1)
+        self.tiles={}
+        for i,(value,title,desc,attr) in enumerate([('diag','Diagnóstico','Conexão local, sem gravação.','diag'),('send','Validação local','Pay It Forward, sem entrega remota.','send')]):
+            tile=tk.Frame(f,bg=panel,highlightbackground=edge,highlightthickness=1); tile.grid(row=0,column=i,sticky='nsew',padx=(0,5) if i==0 else (5,0))
+            self.tiles[value]=tile
+            radio=ttk.Radiobutton(tile,text=title,variable=self.mode,value=value,command=self.refresh); radio.pack(anchor='w',padx=9,pady=(7,0)); setattr(self,attr,radio)
+            label(tile,desc,font=('Segoe UI',9)).pack(anchor='w',padx=9,pady=(0,8))
+        outer,f=section(left,'03  /  Preparação e validação'); outer.pack(fill='x',pady=(0,8)); f.columnconfigure(0,weight=1)
+        self.cb=ttk.Checkbutton(f,text='Jogo fechado, save salvo e troca temporária autorizada.',variable=self.consent,command=self.refresh); self.cb.grid(row=0,column=0,sticky='w')
+        self.gc=ttk.Checkbutton(f,text='Amigo consentiu; item descartável; sem entrega remota.',variable=self.gift_consent,command=self.refresh); self.gc.grid(row=1,column=0,sticky='w',pady=(3,0))
+        self.ids=tk.Frame(f,bg=panel); self.ids.grid(row=2,column=0,sticky='ew',pady=(7,0)); self.ids.columnconfigure((1,3),weight=1)
+        label(self.ids,'Seu SteamID64').grid(row=0,column=0); self.own_entry=ttk.Entry(self.ids,textvariable=self.own,width=19); self.own_entry.grid(row=0,column=1,sticky='ew',padx=5)
+        label(self.ids,'Amigo autorizado').grid(row=0,column=2); self.friend_entry=ttk.Entry(self.ids,textvariable=self.friend,width=19); self.friend_entry.grid(row=0,column=3,sticky='ew',padx=(5,0))
+        label(f,'Item  →  SQLite  →  Confirmação local  →  Conferir conquista na Steam',font=('Segoe UI',10,'bold')).grid(row=3,column=0,sticky='w',pady=(8,0))
+        outer,f=section(left,'04  /  Log da sessão'); outer.pack(fill='both',expand=True); f.columnconfigure(0,weight=1); f.rowconfigure(0,weight=1)
+        self.log=tk.Text(f,bg='#0c0d14',fg='#c6c1d4',insertbackground=ink,font=('Consolas',10),wrap='word',state='disabled',height=6,relief='flat'); self.log.grid(row=0,column=0,sticky='nsew')
+        scroll=ttk.Scrollbar(f,orient='vertical',command=self.log.yview); scroll.grid(row=0,column=1,sticky='ns'); self.log.configure(yscrollcommand=scroll.set)
+        self.log.tag_configure('ok',foreground='#91d5a2'); self.log.tag_configure('error',foreground='#ff9999')
+        ttk.Button(f,text='Copiar log',command=self.copy_log).grid(row=1,column=0,sticky='e',pady=(5,0))
+        outer,f=section(right,'Status da sessão'); outer.pack(fill='x',pady=(0,8))
+        self.status_box=tk.Label(f,textvariable=self.status,bg='#322843',fg=gold,wraplength=235,font=('Georgia',14,'bold'),justify='center',pady=12); self.status_box.pack(fill='x',pady=(0,8))
+        label(f,'Métricas reais da sessão',font=('Segoe UI',10,'bold')).pack(fill='x')
+        self.metric_box=tk.Label(f,textvariable=self.metrics,bg=panel,fg='#c7b1ee',wraplength=235,anchor='w',justify='left',font=('Segoe UI',10)); self.metric_box.pack(fill='x',pady=(4,8))
+        label(f,'Rede: servidor em localhost',font=('Segoe UI',10)).pack(fill='x')
+        label(f,'Entrega remota: indisponível',font=('Segoe UI',10)).pack(fill='x',pady=(4,0))
+        outer,f=section(right,'Ações'); outer.pack(fill='x',pady=(0,8))
+        self.start=ttk.Button(f,text='Iniciar servidor local',style='Gold.TButton',command=lambda:self.begin(False)); self.start.pack(fill='x',pady=(0,6))
+        self.play=ttk.Button(f,text='Abrir jogo',command=self.launch_game); self.play.pack(fill='x',pady=3)
+        self.halt=ttk.Button(f,text='Parar / restaurar',command=self.request_stop); self.halt.pack(fill='x',pady=3)
+        self.recover=ttk.Button(f,text='Recuperar',command=lambda:self.begin(True)); self.recover.pack(fill='x',pady=3)
+        ttk.Button(f,text='Abrir relatórios',command=lambda:os.startfile(str(ROOT))).pack(fill='x',pady=3)
+        tk.Label(right,text='O presente fica no banco local. O jogo ainda usa a Steam; não foi validado sem internet.',bg=bg,fg=muted,wraplength=260,justify='left',anchor='w').pack(fill='x',padx=5,pady=4)
         self.controls=(self.path_entry,self.browse,self.detect,self.diag,self.send,self.cb,self.gc)
         self.refresh(); root.protocol('WM_DELETE_WINDOW',self.close); root.after(100,self.poll)
+
+    def copy_log(self):
+        self.root.clipboard_clear(); self.root.clipboard_append(self.log.get("1.0","end-1c"))
 
     def pick(self):
         value=filedialog.askopenfilename(filetypes=[('Darksiders2.exe','Darksiders2.exe'),('Executáveis','*.exe')]);
@@ -123,6 +167,10 @@ class Launcher:
         for w in self.controls: w.configure(state='disabled' if busy else 'normal')
         send=self.mode.get()=='send'
         for w in (self.own_entry,self.friend_entry,self.gc): w.configure(state='normal' if send and not busy else 'disabled')
+        for mode,tile in self.tiles.items(): tile.configure(highlightbackground='#e4b86e' if mode==self.mode.get() else '#49405d')
+        if send: self.ids.grid()
+        else: self.ids.grid_remove()
+        self.status_box.configure(bg='#173b2e' if self.ready else '#322843',fg='#a9edb8' if self.ready else '#e4b86e')
         self.start.configure(state='normal' if not busy and self.consent.get() and (not send or self.gift_consent.get()) else 'disabled')
         self.play.configure(state='normal' if busy and self.ready and not self.stop.is_set() else 'disabled')
         self.halt.configure(state='normal' if busy and not self.stop.is_set() else 'disabled')
@@ -171,7 +219,7 @@ class Launcher:
             try: kind,data=self.events.get_nowait()
             except queue.Empty: break
             if kind=='log':
-                self.log.configure(state='normal'); self.log.insert('end',data+'\n'); self.log.see('end'); self.log.configure(state='disabled')
+                self.log.configure(state='normal'); self.log.insert('end',data+'\n', 'error' if 'ERROR' in data or 'FAILED' in data else 'ok' if any(x in data for x in ('TLS_OK','READY |','LOCAL_GIFT_COMMITTED','RESTORE_OK','status=200')) else ()); self.log.see('end'); self.log.configure(state='disabled')
                 if '] READY |' in data and not self.stop.is_set(): self.ready=True; self.status.set('Servidor pronto • pode abrir o jogo')
                 if any(x in data for x in ('] PROBE_COMPLETE', '] WAIT_GAME_EXIT', '] STOP_REQUESTED', '] STOP requested', '] ERROR ', '] END |')):
                     self.ready=False
