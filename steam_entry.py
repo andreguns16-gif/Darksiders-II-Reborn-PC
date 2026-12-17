@@ -1,6 +1,6 @@
 """Steam entry experiment: elevate only the existing local server, not the game."""
 import ctypes
-from contextlib import contextmanager
+from contextlib import contextmanager, closing
 import datetime
 import json
 import os
@@ -171,7 +171,7 @@ def main():
         import ssl, sqlite3, cryptography
         with tempfile.TemporaryDirectory(prefix='reborn-check-') as folder:
             probe.make_context(folder,dual=True)
-        with sqlite3.connect(':memory:') as db:
+        with closing(sqlite3.connect(':memory:')) as db, db:
             assert db.execute('SELECT 1').fetchone()==(1,)
         print('Runtime OK', ssl.OPENSSL_VERSION, sqlite3.sqlite_version, cryptography.__version__)
         return 0

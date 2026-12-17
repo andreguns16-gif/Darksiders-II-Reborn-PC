@@ -1,5 +1,6 @@
 import base64, json, sqlite3, tempfile, unittest
 from pathlib import Path
+from contextlib import closing
 from urllib.parse import urlencode
 import protocol
 from auto_local import AutoLocalOutbox, profile_from_account
@@ -37,13 +38,15 @@ class AutoTests(unittest.TestCase):
                 self.assertEqual(call('MAP_SET',c,'gift',payload,True)[0],503)
                 self.assertEqual(call('MAP_GET',b)[0],503)
                 self.assertEqual(call('MAP_REMOVE',b,'gift')[0],503)
-                with sqlite3.connect(next(Path(td).glob('*.sqlite3'))) as db:
+                with closing(sqlite3.connect(next(Path(td).glob('*.sqlite3')))) as db, db:
                     self.assertEqual(db.execute('SELECT recipient,sender,payload FROM mail').fetchall(),[(b,a,payload)])
                 protocol.local_pair=AutoLocalOutbox(td,a,lambda:active[0])
                 self.assertEqual(call('MAP_GET',a)[0],200)
                 self.assertEqual(call('MAP_SET',b,'gift',payload,True)[0],200)
                 self.assertEqual(call('MAP_SET',b,'gift',base64.b64encode(b'BOD\xfd'+b'y'*908).decode(),True)[0],503)
                 self.assertTrue(all(x not in '\n'.join(logs) for x in (a,b,c,payload,'private-test-ticket')))
+                for database in Path(td).glob('*.sqlite3'):
+                    database.unlink()
             finally: protocol.local_pair=None
 
 if __name__=='__main__': unittest.main()

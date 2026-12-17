@@ -3,6 +3,7 @@ Only call with explicit locally authorized sender and recipient profiles.
 No authentication is implemented here. No Steam API calls or network access.
 """
 import sqlite3
+from contextlib import closing
 import base64
 import time
 from pathlib import Path
@@ -13,7 +14,7 @@ class MailboxStore:
         self.allowed = frozenset(allowed_profiles)
         if len(self.allowed) != 2 or any(not isinstance(p,str) or not p or len(p)>128 for p in self.allowed):
             raise ValueError('two distinct explicitly approved test profiles required')
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute('''CREATE TABLE IF NOT EXISTS gifts (
                 recipient TEXT NOT NULL, gift_key TEXT NOT NULL, sender TEXT NOT NULL,
                 payload TEXT NOT NULL, created INTEGER NOT NULL,
@@ -28,7 +29,7 @@ class MailboxStore:
         raw=base64.b64decode(payload,validate=True)
         if not 32<=len(raw)<=32768 or not raw.startswith(b'BOD\xfd'):
             raise ValueError('unsupported experimental gift format')
-        with sqlite3.connect(self.path,timeout=10) as db:
+        with closing(sqlite3.connect(self.path,timeout=10)) as db, db:
             db.execute('BEGIN IMMEDIATE')
             existing=db.execute('SELECT sender,payload FROM gifts WHERE recipient=? AND gift_key=?',(recipient,key)).fetchone()
             if existing:
@@ -40,5 +41,5 @@ class MailboxStore:
             return True
     def read(self,recipient):
         if recipient not in self.allowed: raise ValueError('test profile not allowed')
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             return db.execute('SELECT gift_key,payload,sender,created FROM gifts WHERE recipient=? ORDER BY created,gift_key',(recipient,)).fetchall()
