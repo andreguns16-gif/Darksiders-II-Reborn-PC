@@ -1,31 +1,45 @@
-DARKSIDERS II REBORN PC — v0.22 / Gift Schema
-Windows 10/11 | Python 3.12/3.13
+Darksiders II Reborn PC v0.23 — Local Pair (EXPERIMENTAL)
 
-Objetivo: identificar a estrutura da gravacao TomeGift MAP_SET sem
-registrar dados pessoais, credenciais, tickets Steam ou o item bruto.
-A caixa postal vazia e as noticias continuam funcionando como na v0.21.
-A gravacao ao vivo continua bloqueada (HTTP 503): ainda nao ha envio real.
-O prototipo SQLite mailbox_store.py e independente e nao e chamado pelo servidor.
-Nao ha autenticacao, entrega de itens ou alteracao de conquistas nesta versao.
+A v0.22 confirmou o formato BOD/base64. Esta versao integra SQLite,
+sem alterar conquistas, inventario ou arquivos de save diretamente.
 
-1. Feche o jogo e o SAM, caso esteja aberto. Faca backup dos saves.
-2. Extraia o ZIP em uma pasta nova. Execute INSTALAR.bat.
-3. Execute TESTAR.bat como administrador, confirme SIM e aguarde READY.
-4. Abra o jogo pela Steam, acesse Online Inbox e Add Gift.
-5. Se usar o envio experimental, use um item comum descartavel e um destinatario
-   que tenha concordado com o teste. Nao use itens valiosos.
-6. O erro de envio e esperado. Confirme se o item permaneceu no inventario.
-7. Feche o jogo, pressione Q e aguarde EXE_RESTORE_OK.
-8. Envie somente gift-schema-test-*.txt apos conferir seu conteudo.
+ATENCAO: LOCALHOST APENAS. Nao existe autenticacao Steam validada no
+servidor, nem entrega entre PCs. Nao abra portas nem compartilhe o banco.
+O modo LOCAL exige dois participantes consentindo e jogando neste mesmo
+PC, alternadamente, com o mesmo banco. Nao use contas de terceiros sem
+permissao. Faca backup dos saves dos dois antes de qualquer teste; use
+apenas um item descartavel. O jogo pode perder o item se a resposta ou
+entrega falhar; nao restaure saves para duplicar presentes.
 
-O executavel esperado e D:\SteamLibrary\steamapps\common\Darksiders 2\Darksiders2.exe.
-A ferramenta usa a mesma substituicao temporaria de tres certificados e
-redirecionamento local da v0.21, com backup verificado. Nao instala CA no Windows.
-Se a restauracao falhar, feche o jogo e rode RESTAURAR.bat como administrador.
-Nao apague o backup. Nao exponha as portas na rede.
+1. Extraia em pasta local privada. Execute INSTALAR.bat.
+2. Feche jogo e SAM. Execute TESTAR.bat como administrador.
+3. Digite SIM, LOCAL e ACEITO. Informe SteamID64 de quem joga agora e
+   da outra conta (17 digitos cada). Nao informe senha, token ou ticket.
+   ENTER no menu de modo mantem diagnostico sem gravar.
+4. Abra o jogo na Steam com a conta ativa. Entre em Online Inbox antes
+   de enviar. Escolha o outro participante e envie um unico item.
+5. Registre a mensagem do jogo, inventario e eventual conquista. Feche
+   o jogo, pressione Q e envie apenas local-pair-test-*.txt.
+6. Se houve gravacao, mantenha a pasta e mailbox-local.sqlite3. Para
+   receber, feche a Steam, troque para a outra conta de forma autorizada,
+   repita 2-3 com os IDs invertidos e use o mesmo banco. Abra Online Inbox.
+   Nao envie outro presente no teste de recebimento. Registre a tela.
+   Salve normalmente se receber o item. Envie somente o novo log.
 
-GIFT_SCHEMA informa o formato do perfil (nao seu valor), se coincide com a
-ultima consulta, tamanho da chave e do valor, validade Base64 e marcador BOD.
-GIFT_WRITE_BLOCKED e esperado. Nao confunda com envio bem-sucedido.
+LOCAL_GIFT_COMMITTED significa commit SQLite, nao recebimento confirmado.
+LOCAL_GIFT_REMOVED_FROM_QUEUE significa retirada da fila, nao confirma
+resgate no inventario. A entrada fica arquivada; nao a reimporte.
+Identidades sao declaradas pelo operador e conferidas contra a consulta
+local, nao autenticadas. Uma chave nova por execucao; repeticoes iguais
+nao duplicam, conflitos sao recusados. A API de login permanece 503.
+O formato de resposta de escrita e leitura nao vazia vem da referencia
+PS3 e ainda precisa ser validado no PC. Operacoes em lote ou desconhecidas
+continuam bloqueadas. O banco contem IDs e dados do presente; nao envie.
 
-selftest.py: testes em ambiente simulado; a integracao Windows/jogo nao foi testada.
+TLS 1.0 e CA RSA1024 sao somente para compatibilidade local experimental.
+O executavel original e hosts sao restaurados ao final. Se falhar, feche
+o jogo e execute RESTAURAR.bat como administrador. Nao publique a pasta
+de teste, certificados, banco, backups ou executavel.
+
+Referencia de protocolo (PS3):
+https://github.com/frrstgvmp/darksiders2-ps3-mail-server/blob/main/docs/PROTOCOL.md

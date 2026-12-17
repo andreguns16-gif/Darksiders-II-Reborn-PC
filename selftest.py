@@ -271,3 +271,81 @@ def gift_schema_test():
     print('PASS gift shape, privacy, blocked live write, offline SQLite persistence, duplicate and overwrite protection')
 
 if __name__=='__main__': gift_schema_test()
+
+
+def local_pair_test():
+    import base64, json, protocol, sqlite3
+    from local_pair import LocalPair
+    from urllib.parse import urlencode
+    a='/steam/76561198000000001'; b='/steam/76561198000000002'; c='/steam/76561198000000003'
+    payload=base64.b64encode(b'BOD\xfd'+b'x'*907).decode('ascii'); key='test-gift-key-000001'; logs=[]
+    common={'version':'1','platform':'PC_STEAM','title':'Darksiders2','docKeys':'TomeGift','ticket':'private-test-ticket','policy':'1'}
+    def call(op,profile,k='',v='',post=False):
+        query=urlencode(common|{'ops':op,'profileNames':profile,'keys':k,'values':v}).encode('ascii')
+        line=(b'POST /thqconnect/cloud/execute' if post else b'GET /thqconnect/cloud/execute?'+query)+b' HTTP/1.1'
+        return protocol.respond(line,query if post else b'',post,logs.append)
+    def inside(reply):
+        assert reply[0]==200
+        return json.loads(json.loads(reply[1])[1][0][1])
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/'mailbox.sqlite3'
+            protocol.local_pair=LocalPair(path,a,b)
+            assert call('MAP_SET',b,key,payload,True)[0]==503
+            assert inside(call('MAP_GET',a))=={}
+            assert call('MAP_GET',b)[0]==503 and call('MAP_SET',c,key,payload,True)[0]==503
+            assert call('MAP_SET',b,key,'bad',True)[0]==503
+            assert inside(call('MAP_SET',b,key,payload,True))=={key:payload}
+            assert inside(call('MAP_SET',b,key,payload,True))=={key:payload}
+            assert call('MAP_SET',b,key+'2',payload,True)[0]==503
+            assert call('MAP_SET',b,key,base64.b64encode(b'BOD\xfd'+b'y'*907).decode(),True)[0]==503
+            assert inside(call('MAP_GET',a))=={}
+            assert call('MAP_REMOVE',b,key)[0]==503
+            with sqlite3.connect(path) as db:
+                assert db.execute('SELECT count(*) FROM mail').fetchone()==(1,)
+            protocol.local_pair=LocalPair(path,b,a)
+            assert call('MAP_REMOVE',b,key)[0]==503
+            result=inside(call('MAP_GET',b)); assert result[0][0]==key and result[0][1][:2]==[payload,a]
+            assert inside(call('MAP_REMOVE',b,key))=={}
+            assert inside(call('MAP_GET',b))=={}
+            protocol.local_pair=LocalPair(path,a,b)
+            assert inside(call('MAP_GET',a))=={}
+            assert inside(call('MAP_SET',b,key,payload,True))=={key:payload}
+            protocol.local_pair=LocalPair(path,b,a)
+            assert inside(call('MAP_GET',b))=={}
+            try: LocalPair(path,a,c)
+            except ValueError: pass
+            else: raise AssertionError('wrong pair accepted')
+            with sqlite3.connect(path) as db:
+                assert db.execute('SELECT count(*),sum(removed) FROM mail').fetchone()==(1,1)
+                db.execute('DROP TABLE mail')
+            assert call('MAP_GET',b)[0]==503
+            assert any('LOCAL_STORAGE_ERROR' in s for s in logs)
+            assert all(x not in '\n'.join(logs) for x in (a,b,c,payload,key,'private-test-ticket'))
+            # Test actual TLS POST through inherited HTTP implementation with database commit.
+            protocol.local_pair=LocalPair(Path(td)/'tls.sqlite3',a,b)
+            assert inside(call('MAP_GET',a))=={}
+            server,cert=probe.make_context(td)
+            client=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            with warnings.catch_warnings():
+                warnings.simplefilter('ignore',DeprecationWarning)
+                client.minimum_version=client.maximum_version=ssl.TLSVersion.TLSv1
+            client.set_ciphers(probe.CIPHERS); client.load_verify_locations(cafile=str(cert))
+            left,right=socket.socketpair(); observed=[]
+            def run():
+                with left: probe.serve_one(left,server,observed.append,http=True)
+            thread=threading.Thread(target=run); thread.start()
+            with client.wrap_socket(right,server_hostname=probe.DOMAIN) as sock:
+                sock.settimeout(5)
+                body=urlencode(common|{'ops':'MAP_SET','profileNames':b,'keys':key,'values':payload}).encode('ascii')
+                sock.sendall(b'POST /thqconnect/cloud/execute HTTP/1.1\r\nContent-Type: application/x-www-form-urlencoded\r\nExpect: 100-continue\r\nContent-Length: '+str(len(body)).encode()+b'\r\n\r\n')
+                assert b'100 Continue' in sock.recv(4096)
+                sock.sendall(body[:20]); sock.sendall(body[20:]); answer=sock.recv(8192)
+                assert b'200 OK' in answer and payload.encode() in answer
+            thread.join(10); assert not thread.is_alive()
+            assert any('LOCAL_GIFT_COMMITTED' in s for s in observed)
+            assert all(x not in '\n'.join(observed) for x in (a,b,c,payload,key,'private-test-ticket'))
+    finally: protocol.local_pair=None
+    print('PASS local pair: durable commit, recipient read, archived removal, retries, permission checks, storage failure, TLS POST and log redaction')
+
+if __name__=='__main__': local_pair_test()

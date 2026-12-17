@@ -12,6 +12,7 @@ import os
 # Ephemeral keyed comparison only. Never log hashes or profile values.
 _RUN_KEY = os.urandom(32)
 _last_inbox = None
+local_pair = None
 
 MAX_HEADER=16384
 MAX_BODY=131072
@@ -111,6 +112,13 @@ def respond(line,body,form,log):
     log('API_FIELDS known='+','.join(known)+' unknown_count='+str(len(set(q)-FIELDS)))
     if path==CLOUD:
         log('CLOUD_SCHEMA ops='+classify(q.get('ops',[]),OPS)+' docs='+classify(q.get('docKeys',[]),DOCS)+' platform='+classify(q.get('platform',[]),PLATFORMS)+' body_bytes='+str(len(body)))
+        if local_pair is not None and q.get('docKeys')==['TomeGift']:
+            import sqlite3
+            try:
+                return local_pair.handle(q,method,body,form,log)
+            except (sqlite3.Error,ValueError,OSError):
+                log('LOCAL_STORAGE_ERROR no success response')
+                return 503,b''
         if q.get('ops')==['MAP_SET'] and q.get('docKeys')==['TomeGift']:
             gift_schema(q,log)
         if q.get('ops')==['MAP_GET'] and q.get('docKeys')==['TomeGift']:
