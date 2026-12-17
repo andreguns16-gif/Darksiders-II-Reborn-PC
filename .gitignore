@@ -1,0 +1,25 @@
+# Local test data and proprietary game files
+.venv/
+__pycache__/
+*.py[cod]
+*.exe
+*.dll
+*.bak
+*.backup
+*.sqlite*
+*.db
+*.pem
+*.key
+*.crt
+*.cer
+*.pfx
+*.log
+*.zip
+*.bundle
+*.save
+*.sav
+*-test-*.txt
+*-probe-*.txt
+*.webp
+*.mp4
+.env
