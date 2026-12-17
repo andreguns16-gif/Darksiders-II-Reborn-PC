@@ -1,18 +1,8 @@
-Darksiders II Reborn PC v0.7 - Certificate Discovery
+DS2 Reborn PC v0.8 - experimental certificate-only copy
+1. Close the game. Keep Steam running. Run INSTALAR.bat if needed (new folder).
+2. Run TESTAR.bat as administrator. Supply original Darksiders2.exe path.
+3. After READY, use Explorer to open Darksiders2-Reborn.exe in the original game folder (normal user, not Steam Play). If Steam relaunches the original or copy will not launch, stop and report it. Do not rename or overwrite the original.
+4. Try Serpent Tome. Close game before pressing Q. Send cert-test-*.txt.
+5. If forcibly interrupted, run RESTAURAR.bat as admin; after closing game delete ONLY Darksiders2-Reborn.exe manually if still present. Never delete Darksiders2.exe.
 
-Diagnostico somente leitura. Nao altera executavel, DNS, certificados do
-Windows ou Steam. Nao abre conexoes de rede (a instalacao da dependencia
-cryptography usa pip). Nao precisa de administrador nem do jogo aberto.
-
-1. Steam > Darksiders II > Gerenciar > Explorar arquivos locais.
-2. Extraia este ZIP em uma pasta separada do jogo.
-3. Execute INSTALAR.bat (Python 3.12/3.13 recomendado, com launcher py).
-4. Execute ANALISAR.bat e cole o caminho completo de Darksiders2.exe.
-   Alternativamente, arraste Darksiders2.exe sobre ANALISAR.bat.
-5. Revise e envie certificados-*.txt, gerado na pasta da ferramenta.
-
-O relatorio contem metadados de certificados X.509 publicos, offsets,
-hash do executavel e referencias textuais. Nao exporta chaves privadas,
-tickets Steam, arquivos de save ou dados de rede. A busca DER usa uma
-heuristica e pode nao encontrar certificados codificados/comprimidos.
-A presenca de um certificado nao comprova que ele e usado pelo jogo.
+Changes: only two embedded public server certificates in a new copy, after exact original SHA256 and certificate fingerprints are verified. Original root and client cert untouched. Generated self-signed RSA1024 certificate short-lived, used only for TLS 1.0 on loopback; weak legacy crypto is not enabled globally. No Windows trust-store change, no Steam auth data read or logged; connection closed after TLS. Hosts change only for GDS domain; restored normally. If copy remains on disk, it is not suitable for ordinary play. No API functionality or achievement unlock implemented. The Windows and game launch behavior is untested.
