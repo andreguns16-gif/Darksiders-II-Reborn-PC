@@ -276,7 +276,54 @@ class RecordTrace:
                     name={1:'ClientHello',2:'ServerHello',11:'Certificate',12:'ServerKeyExchange',13:'CertificateRequest',14:'ServerHelloDone',15:'CertificateVerify',16:'ClientKeyExchange',20:'Finished'}.get(h,str(h))
                     self.log(f'TLS_HANDSHAKE dir={self.direction} message={name} length={size}')
 
-def serve_one(raw,ctx,log):
+def request_metadata(line):
+    # Only known route words are emitted. No query values, headers, bodies or unknown segments.
+    parts=line.split(b' ')
+    if len(parts)!=3 or parts[0] not in (b'GET',b'POST',b'HEAD',b'PUT',b'DELETE',b'OPTIONS') or parts[2] not in (b'HTTP/1.0',b'HTTP/1.1'):
+        return None
+    method,target,version=parts
+    path,sep,query=target.partition(b'?')
+    if not path.startswith(b'/') or path.startswith(b'//'):
+        safe_path='<non-origin-form>'
+    else:
+        known={b'gds',b'ds2',b'discovery',b'discover',b'service',b'services',b'getservice',b'getserver',b'getservers',b'getserviceurl',b'getserviceurls',b'getendpoint',b'getendpoints',b'lookup',b'get',b'api',b'v1',b'v2',b'thqconnect',b'thqc-gds',b'thqc-darksiders2-pc',b'login',b'initSession',b'readsession',b'ssoStatus',b'platformLogin',b'cloud',b'execute',b'getKeys',b'url',b'getURL',b'news',b'getNews',b'tunnel',b'index',b'index.php',b'index.html',b'getService',b'getServiceUrl',b'getServiceURL',b'getServiceInfo',b'getServer',b'getServerInfo',b'getEndpoint',b'getEndpoints',b'getConfig',b'config',b'ping',b'status'}
+        safe_path='/'.join(x.decode('ascii') if x in known or not x else '<redacted>' for x in path.split(b'/')[:16])
+    return f'HTTP_REQUEST method={method.decode()} path={safe_path} version={version.decode()} query_present={bool(sep)}'
+
+def probe_http(raw,tls,incoming,outgoing,log):
+    deadline=time.monotonic()+10
+    buf=bytearray()
+    def drain():
+        while outgoing.pending: raw.sendall(outgoing.read())
+    try:
+        while time.monotonic()<deadline and len(buf)<8192:
+            raw.settimeout(max(.1,deadline-time.monotonic()))
+            try:
+                data=tls.read(4096)
+                if not data: break
+                buf.extend(data)
+                if b'\r\n' not in buf: continue
+                line=bytes(buf.split(b'\r\n',1)[0]); buf.clear()
+                info=request_metadata(line)
+                del line,data
+                if info is None:
+                    log('HTTP_UNRECOGNIZED_REQUEST_LINE (not logged)'); return False
+                log(info)
+                tls.write(b'HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'); drain()
+                log('HTTP_RESPONSE status=503 diagnostic_only')
+                return True
+            except ssl.SSLWantReadError:
+                drain(); encrypted=raw.recv(16384)
+                if not encrypted: break
+                incoming.write(encrypted)
+            except ssl.SSLWantWriteError: drain()
+        log('HTTP_NO_COMPLETE_REQUEST_LINE')
+    except (OSError,ssl.SSLError) as exc:
+        log(f'HTTP_IO_ERROR type={type(exc).__name__} errno={exc.errno}')
+    finally: buf.clear()
+    return False
+
+def serve_one(raw,ctx,log,http=False):
     incoming,outgoing=ssl.MemoryBIO(),ssl.MemoryBIO()
     tls=ctx.wrap_bio(incoming,outgoing,server_side=True)
     traces={d:RecordTrace(d,log) for d in ('RX','TX')}
@@ -295,6 +342,7 @@ def serve_one(raw,ctx,log):
             try:
                 tls.do_handshake(); drain()
                 log(f'TLS_OK version={tls.version()} cipher={tls.cipher()[0]}')
+                if http: probe_http(raw,tls,incoming,outgoing,log)
                 return True
             except ssl.SSLWantReadError:
                 drain()
@@ -315,7 +363,7 @@ def serve_one(raw,ctx,log):
     except OSError as exc:
         log(f'TLS_IO_ERROR stage={stage} type={type(exc).__name__} errno={exc.errno} winerror={getattr(exc,"winerror",None)}')
     finally:
-        log(f'TLS_SUMMARY rx_bytes={received} tx_bytes={sent} no_application_data_processed')
+        log(f'TLS_SUMMARY rx_bytes={received} tx_bytes={sent} handshake_wire_counts_only')
     return False
 
 def main():
@@ -323,7 +371,7 @@ def main():
     if os.name!='nt': raise SystemExit('Windows only (except module-level self-test)')
     if not ctypes.windll.shell32.IsUserAnAdmin(): raise SystemExit('Run TESTAR.bat or RESTAURAR.bat as administrator.')
     path=Path(os.environ['SystemRoot'])/'System32/drivers/etc/hosts'
-    logpath=ROOT/('root-ca-test-'+dt.datetime.now().strftime('%Y%m%d-%H%M%S')+'.txt')
+    logpath=ROOT/('gds-http-test-'+dt.datetime.now().strftime('%Y%m%d-%H%M%S')+'.txt')
     def log(msg):
         line=f'[{dt.datetime.now():%H:%M:%S}] {msg}'
         print(line,flush=True)
@@ -341,7 +389,7 @@ def main():
     original=None
     swap_started=False
     copy_digest=None
-    log('DS2 v0.14 | root CA only | v0.10-compatible recovery | loopback TLS only | no HTTP or auth')
+    log('DS2 v0.15 | GDS HTTP metadata | root CA only | loopback | no auth or credential logging')
     log('OPENSSL '+ssl.OPENSSL_VERSION)
     with tempfile.TemporaryDirectory(prefix='ds2-local-tls-') as folder:
         try:
@@ -388,8 +436,8 @@ def main():
                         log(f'TCP_INCOMING peerPort={peer[1]}')
                         if not owner_is_game(peer[1],443,original,copy_digest,log): continue
                         log('TCP_ACCEPT owner=Darksiders2.exe (patched)')
-                        serve_one(raw,ctx,log)
-                        log("PROBE_COMPLETE: close game then press Q; no HTTP was processed")
+                        serve_one(raw,ctx,log,http=True)
+                        log("PROBE_COMPLETE: close game then press Q; no service emulation")
                         break
                 # The test is intentionally single-shot. Allow time to close before restoring.
                 close_deadline=time.monotonic()+120
@@ -404,6 +452,6 @@ def main():
             if swap_started:
                 try: restore_with_retry(original,log)
                 except Exception as exc: log(f'EXE_RESTORE_FAILED {exc}; close game and run RESTAURAR.bat; backup preserved')
-            log('END | no application data exchanged by probe')
+            log('END | diagnostic only; no authentication or mailbox emulation')
 
 if __name__=='__main__': main()

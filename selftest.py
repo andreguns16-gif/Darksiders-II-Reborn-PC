@@ -44,5 +44,27 @@ def recovery_test():
             print('PASS recovery')
     finally: probe.EXPECTED=old; probe.game_running=running
 
+def http_test():
+    logs=[]
+    with tempfile.TemporaryDirectory() as td:
+        server,cert=probe.make_context(td)
+        client=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore',DeprecationWarning)
+            client.minimum_version=client.maximum_version=ssl.TLSVersion.TLSv1
+        client.set_ciphers(probe.CIPHERS); client.load_verify_locations(cafile=str(cert))
+        a,b=socket.socketpair(); results=[]
+        def run():
+            with a: results.append(probe.serve_one(a,server,logs.append,http=True))
+        t=threading.Thread(target=run); t.start()
+        with client.wrap_socket(b,server_hostname=probe.DOMAIN) as c:
+            c.sendall(b'GET /gds/secret-person?ticket=very-secret HTTP/1.1\r\nCookie: secret-cookie\r\nAuthorization: Bearer secret-token\r\n\r\n')
+            assert b'503 Service Unavailable' in c.recv(4096)
+        t.join(15); assert not t.is_alive() and results==[True],logs
+        assert any('path=/gds/<redacted>' in x for x in logs),logs
+        assert not any('secret' in x for x in logs),logs
+        assert any('HTTP_RESPONSE status=503' in x for x in logs),logs
+    print('PASS HTTP metadata and redaction')
+
 if __name__=='__main__':
-    tls_test(True); tls_test(False); recovery_test()
+    tls_test(True); tls_test(False); recovery_test(); http_test()

@@ -1,25 +1,29 @@
-Darksiders II Reborn PC v0.14 — Root CA Test
+Darksiders II Reborn PC v0.15 - GDS HTTP Discovery
 
-Teste experimental, apenas para preservacao do jogo local. O executavel original
-pode sofrer crash durante o teste. Confirme primeiro que abre normalmente.
-Nao usa SAM, nao modifica conquistas, nao responde a HTTP ou autenticacao.
-Nao instala CA no Windows. TLS 1.0 restrito a 127.0.0.1:443.
+Prova experimental, ainda nao implementa a API ou o envio de presentes.
+Usa a mesma troca temporaria da raiz CA que funcionou na v0.14.
+Somente 127.0.0.1:443, dominio GDS; TLS 1.0 restrito ao contexto local.
+Nao instala certificados no Windows, nao modifica Steam ou conquistas.
 
-1. Feche o jogo. Execute INSTALAR.bat (Python 3.12/3.13 recomendado).
-2. Se houver recuperacao pendente da v0.10/v0.11, execute RESTAURAR.bat como administrador.
-3. Execute TESTAR.bat como administrador. O caminho padrao e o ja informado.
-4. Digite SIM para autorizar a troca temporaria. Abra pela Steam quando aparecer READY.
-5. O teste termina apos a primeira negociacao TLS do processo verificado. Feche o jogo
-   mesmo se ele nao responder. A ferramenta tenta restaurar o original automaticamente.
-6. Envie root-ca-test-*.txt. Se fechar a ferramenta a forca, feche o jogo e execute
-   RESTAURAR.bat como administrador. Nao exclua o backup nem o journal.
+1. Feche o jogo e mantenha a Steam aberta.
+2. Execute INSTALAR.bat (Python 3.12/3.13 com py e cryptography).
+3. Execute TESTAR.bat como administrador, confirme SIM.
+4. Quando READY aparecer, inicie o jogo pela Steam.
+5. Aguarde HTTP_REQUEST ou PROBE_COMPLETE; feche o jogo.
+6. Pressione Q se solicitado; aguarde EXE_RESTORE_OK.
+7. Revise e envie gds-http-test-*.txt.
 
-Altera somente os 1248 bytes do PEM da raiz original (offset 0x00F712D8),
-preservando bytes adjacentes, outros certificados, tamanho e instrucoes do executavel.
-A rotina candidata usa um tamanho de 1250 bytes; os dois bytes seguintes ficam intactos.
-A CA e o certificado de servidor sao novos, temporarios, RSA2048. Nao usa material
-privado da THQ. O servidor fecha apos o handshake, mesmo em caso de sucesso.
-Se TLS_OK aparecer, isso demonstra apenas a negociacao, nao a restauracao do jogo.
+A sonda registra apenas metodo HTTP permitido, versao, segmentos de rota
+conhecidos e presenca de query. Segmentos desconhecidos sao ocultados.
+Nao registra valores de query, cabecalhos, cookies, tickets nem corpos.
+A resposta 503 e deliberada: nao simula sucesso, autenticacao nem GDS.
+O jogo pode exibir erro de rede ou fechar. Nao use para jogar normalmente.
 
-Validado em ambiente Linux: TLS 1.0 confiavel/nao confiavel, recuperacao simulada,
-carregamento PEM com padding e compilacao. Nao validado no Windows ou jogo real.
+A ferramenta modifica temporariamente o executavel e o arquivo hosts.
+Se interrompida, feche o jogo e execute RESTAURAR.bat como administrador.
+Nao apague backups ou journal. Se falhar, preserve-os; a verificacao
+original SHA256 esperada e 39fed14186c343fdf7f7d87b6fa779247a715347084d9e14a2708a0d7bf951b9.
+Nao abra o jogo enquanto a restauracao estiver pendente.
+
+Testes locais: TLS aceito/rejeitado, resposta HTTP 503, redacao de dados,
+backup/restauracao em arquivo simulado. Windows/jogo real nao testado.
