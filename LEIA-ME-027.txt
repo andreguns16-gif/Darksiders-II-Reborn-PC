@@ -1,0 +1,24 @@
+REBORN v0.27 - portable build / native research (private alpha)
+
+The v0.26 engine is unchanged. No native loader is implemented or verified.
+The current engine still temporarily changes three certificate slots in the game
+executable and redirects the old THQ hostnames to localhost, restoring on normal exit.
+Never run multiple Reborn versions at the same time. Keep a save backup.
+
+FIRST: close the game, restore v0.26 if needed, and copy native_audit.py and AUDITAR.bat
+into the existing Reborn folder (with .venv). Run AUDITAR.bat and inspect/send
+native-audit.json. This only reads the original executable and root filenames.
+
+BUILD (on Windows, in a separate development folder, Python 3.13 required for builder):
+Run COMPILAR.bat. It installs pinned direct build dependencies, runs simulations,
+then builds dist/Reborn using PyInstaller. Windows build not verified in this environment.
+Copy the complete dist/Reborn folder next to the original Darksiders2.exe, preferably
+only after moving the old Reborn folder out of the game directory (keep its data).
+Do not distribute the original game executable, logs, local mailboxes or backups.
+The packaged user does not need a separate Python installation. Open Reborn.exe,
+accept UAC, read the warning and confirm SIM. Use a consenting friend and disposable item.
+Close the game to restore. If interrupted, close game and run RECUPERAR-PORTATIL.bat.
+The portable mutex only covers other portable instances in the same Windows session.
+Native Steam-button launch, offline Steam, crash/power failure and independent achievement
+validation are pending. No remote delivery, no fake recipient and no global CA changes.
+Release requires security/license review and successful Windows build/runtime tests.
