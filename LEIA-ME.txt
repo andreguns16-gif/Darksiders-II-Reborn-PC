@@ -1,24 +1,17 @@
-DARKSIDERS II REBORN PC v0.5 - TLS Discovery
-Experimental. Windows 10/11, Windows PowerShell 5.1. No Python required.
+DS2 Reborn PC v0.6 - Legacy TLS diagnostic
 
-1. Close the game. Extract all files to a writable directory.
-2. Right-click TESTAR.bat and run as administrator.
-3. Wait for READY. Open original Darksiders II through Steam, try Serpent Tome.
-4. Return to terminal and press Q. Close game. Send only tls-*.txt.
-5. If interrupted or cleanup fails, run RESTAURAR.bat as administrator (same Windows account).
+1. Instale Python oficial 3.12 ou 3.13 (https://www.python.org/downloads/windows/), com launcher py.
+2. Extraia o ZIP. Rode INSTALAR.bat normalmente (sem administrador). Ele cria um ambiente virtual local e instala cryptography via pip.
+3. Feche o Darksiders II. Rode TESTAR.bat como administrador.
+4. Quando READY aparecer, abra o jogo pela Steam e tente acessar Serpent Tome.
+5. Pressione Q no terminal. Envie legacy-tls-*.txt.
 
-This is not a replacement service. It temporarily redirects only ds2.gds.thqconnect.com
-(including the trailing-dot form) in the Windows hosts file, flushes DNS, and listens
-on IPv4 loopback ports 443/8443. Existing conflicting entries cause it to stop.
-It creates a short-lived self-signed certificate in CurrentUser\My, NOT a trusted root.
-It tries TLS with the Windows security policy unchanged. A refusal is expected if the
-client requires the original CA or if there is no shared protocol/cipher.
-It logs ClientHello protocol/cipher IDs and whether SNI matches, not raw bytes.
-Only if TLS succeeds, it reads the first HTTP request line, logs method and a known
-allowlisted path (unknown paths redacted); query, headers, body and tickets are not logged.
-It sends no HTTP API response and does not authenticate users or edit game/Steam files.
-Do not share hosts backups or certificate private keys. No private key is exported.
-Normal cleanup removes its own hosts block and certificate/key. RESTAURAR.bat also
-attempts both cleanups. If the hosts block was edited, remove only the marked line manually.
-No changes to root trust, TLS registry, firewall or Steam achievements.
-Not tested on Windows with the actual game.
+O teste escuta apenas 127.0.0.1:443; aceita TLS 1.0 apenas neste processo.
+Nao altera politicas TLS do Windows nem instala certificados confiaveis.
+O certificado e a chave sao gerados em arquivos temporarios e removidos na saida normal.
+Nao le HTTP, nao pede ou grava tickets Steam, nao desbloqueia conquistas.
+Altera temporariamente hosts para o dominio GDS e limpa cache DNS.
+Se interromper a janela, execute RESTAURAR.bat como administrador. Se necessario, remova apenas a linha marcada DS2-REBORN-V06-LOCAL-PROBE no hosts do Windows.
+Nao compartilhe arquivos temporarios de certificado/chave. Nao use este servidor na rede ou na internet.
+TLS_OK significa negociacao concluida; TLSV1_ALERT_UNKNOWN_CA sugere rejeicao do certificado; outros erros precisam ser interpretados.
+Windows ainda nao testado. O teste usa certificado local nao confiavel, portanto uma rejeicao e esperada se o cliente validar a cadeia.
