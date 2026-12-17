@@ -99,13 +99,13 @@ def remote_rows_test():
 
 def dual_domain_test():
     with tempfile.TemporaryDirectory() as td:
-        contexts,root=probe.make_context(td,dual=True)
+        contexts,roots=probe.make_context(td,dual=True)
         for port,name in ((443,probe.DOMAIN),(8443,probe.PC_DOMAIN),(8443,probe.PC_ALIAS)):
             client=ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
             with warnings.catch_warnings():
                 warnings.simplefilter('ignore',DeprecationWarning)
                 client.minimum_version=client.maximum_version=ssl.TLSVersion.TLSv1
-            client.set_ciphers(probe.CIPHERS); client.load_verify_locations(cafile=str(root))
+            client.set_ciphers(probe.CIPHERS); client.load_verify_locations(cafile=str(roots[0] if port==443 else roots[1]))
             a,b=socket.socketpair(); logs=[]; results=[]
             def run():
                 with a: results.append(probe.serve_one(a,contexts[port],logs.append,http=True))
@@ -138,5 +138,30 @@ def hosts_test():
             print('PASS hosts install, legacy/new restoration and conflict rejection')
     finally: probe.flush=old
 
+def patch_test():
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes
+    with tempfile.TemporaryDirectory() as td:
+        _,roots=probe.make_context(td,dual=True)
+        data=bytearray(b'Z'*6000); slots=[]
+        for idx,(path,slot) in enumerate(zip(roots,probe.SLOTS+probe.PC_SLOTS)):
+            cert=path.read_bytes().rstrip(); capacity=slot[1]
+            assert len(cert)<=capacity
+            # CRLF PEM is valid and slightly larger than the normalized replacement.
+            old=cert.replace(b'\n',b'\r\n')
+            capacity=len(old)
+            fp=x509.load_pem_x509_certificate(old).fingerprint(hashes.SHA256()).hex()
+            off=idx*1500+100; data[off:off+capacity]=old
+            slots.append((off,capacity,fp))
+        patched=bytes(data)
+        for slot,path in zip(slots,roots):
+            patched=probe.patch_slots(patched,path.read_bytes(),(slot,))
+            off,size,_=slot
+            assert x509.load_pem_x509_certificate(patched[off:off+size]).fingerprint(hashes.SHA256())==x509.load_pem_x509_certificate(path.read_bytes()).fingerprint(hashes.SHA256())
+        restored=bytearray(patched)
+        for off,size,_ in slots: restored[off:off+size]=data[off:off+size]
+        assert restored==data and len(patched)==len(data)
+        print('PASS three certificate slots, fixed sizes, no other changes')
+
 if __name__=='__main__':
-    tls_test(True); tls_test(False); recovery_test(); http_test(); close_tests(); remote_rows_test(); dual_domain_test(); hosts_test()
+    tls_test(True); tls_test(False); recovery_test(); http_test(); close_tests(); remote_rows_test(); dual_domain_test(); hosts_test(); patch_test()

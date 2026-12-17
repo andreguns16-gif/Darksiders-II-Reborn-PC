@@ -30,6 +30,11 @@ DEFAULT_EXE = Path(r'D:\SteamLibrary\steamapps\common\Darksiders 2\Darksiders2.e
 EXPECTED = '39fed14186c343fdf7f7d87b6fa779247a715347084d9e14a2708a0d7bf951b9'
 SLOTS = ((0x00F712D8,1248,'d86d20e06db3f01be90bb7743c1e799e776e12a09023ca5d327df8b94bf35029'),)
 
+PC_SLOTS = (
+    (0x00ED76B8,870,'e8861958e349d49b8c7ba34b5518abc5943e94d61377256079ee990d5498fb70'),
+    (0x00ED7A20,860,'303c33068572cb621063c042b84e1a77b22afc43fb0d25fef9067d7e483c9325'),
+)
+
 def patch_slots(data, pem, slots=SLOTS):
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes
@@ -66,16 +71,27 @@ def make_context(folder, dual=False):
     rootpem=root.public_bytes(serialization.Encoding.PEM)
     if len(rootpem)>SLOTS[0][1]: raise RuntimeError('Local CA exceeds slot size')
     rootfile.write_bytes(rootpem)
-    def leaf(names, label):
+    def compact_root(label):
+        # Legacy trust slots cannot contain a typical RSA2048 CA PEM.
+        key = rsa.generate_private_key(public_exponent=65537, key_size=1024)
+        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME,label)])
+        cert=(builder(name,name,key.public_key())
+              .add_extension(x509.BasicConstraints(ca=True,path_length=0),critical=True)
+              .add_extension(x509.KeyUsage(False,False,False,False,False,True,True,None,None),critical=True)
+              .sign(key,hashes.SHA256()))
+        path=Path(folder)/(label+'.pem')
+        path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+        return key,name,path
+    def leaf(names, label, signer_key=root_key, signer_name=root_name):
         key=rsa.generate_private_key(public_exponent=65537,key_size=2048)
         name=x509.Name([x509.NameAttribute(NameOID.COMMON_NAME,names[0])])
-        cert=(builder(name,root_name,key.public_key())
+        cert=(builder(name,signer_name,key.public_key())
               .add_extension(x509.BasicConstraints(ca=False,path_length=None),critical=True)
               .add_extension(x509.SubjectAlternativeName([x509.DNSName(n) for n in names]),critical=False)
               .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]),critical=False)
               .add_extension(x509.KeyUsage(True,False,True,False,False,False,False,None,None),critical=True)
-              .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(root_key.public_key()),critical=False)
-              .sign(root_key,hashes.SHA256()))
+              .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(signer_key.public_key()),critical=False)
+              .sign(signer_key,hashes.SHA256()))
         certfile,keyfile=(Path(folder)/(label+x) for x in ('-cert.pem','-key.pem'))
         certfile.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
         keyfile.write_bytes(key.private_bytes(serialization.Encoding.PEM,serialization.PrivateFormat.PKCS8,serialization.NoEncryption()))
@@ -88,7 +104,11 @@ def make_context(folder, dual=False):
         return ctx
     gds=leaf((DOMAIN,), 'gds')
     if dual:
-        return {443:gds,8443:leaf((PC_DOMAIN,PC_ALIAS),'pc')},rootfile
+        pc_key,pc_name,pc_file=compact_root('DS2-PC-A')
+        _,_,alternate_file=compact_root('DS2-PC-B')
+        for path,slot in zip((pc_file,alternate_file),PC_SLOTS):
+            if len(path.read_bytes())>slot[1]: raise RuntimeError('Compact PC CA exceeds slot size')
+        return {443:gds,8443:leaf((PC_DOMAIN,PC_ALIAS),'pc',pc_key,pc_name)},(rootfile,pc_file,alternate_file)
     return gds,rootfile
 
 def flush():
@@ -409,7 +429,7 @@ def main():
     if os.name!='nt': raise SystemExit('Windows only (except module-level self-test)')
     if not ctypes.windll.shell32.IsUserAnAdmin(): raise SystemExit('Run TESTAR.bat or RESTAURAR.bat as administrator.')
     path=Path(os.environ['SystemRoot'])/'System32/drivers/etc/hosts'
-    logpath=ROOT/('pc-api-probe-'+dt.datetime.now().strftime('%Y%m%d-%H%M%S')+'.txt')
+    logpath=ROOT/('dual-trust-test-'+dt.datetime.now().strftime('%Y%m%d-%H%M%S')+'.txt')
     def log(msg):
         line=f'[{dt.datetime.now():%H:%M:%S}] {msg}'
         print(line,flush=True)
@@ -427,12 +447,12 @@ def main():
     original=None
     swap_started=False
     copy_digest=None
-    log('DS2 v0.18 | GDS and PC API metadata probe | root CA only | loopback | no auth or credential logging')
+    log('DS2 v0.19 | GDS and PC API metadata probe | separate trust stores | loopback | no auth or credential logging')
     log('OPENSSL '+ssl.OPENSSL_VERSION)
     with tempfile.TemporaryDirectory(prefix='ds2-local-tls-') as folder:
         try:
-            contexts,certfile=make_context(folder,dual=True)
-            log('CERT_CREATED temporary RSA2048 root + separate GDS and PC leaf certificates; no Windows trust changes')
+            contexts,certfiles=make_context(folder,dual=True)
+            log('CERT_CREATED GDS root RSA2048; two distinct compact PC CAs RSA1024; leaves RSA2048; no Windows trust changes')
             original=select_exe()
             log('EXE_PATH '+str(original))
             if original.name.lower()!='darksiders2.exe' or not original.is_file(): raise RuntimeError('Original invalido')
@@ -443,11 +463,16 @@ def main():
             data=original.read_bytes()
             log('EXE_SHA256 '+hashlib.sha256(data).hexdigest())
             if hashlib.sha256(data).hexdigest()!=EXPECTED: raise RuntimeError('SHA256 diferente da v0.7; nenhuma copia criada')
-            patched=patch_slots(data,certfile.read_bytes())
-            offset,size,_=SLOTS[0]
-            if len(patched)!=len(data) or patched[:offset]!=data[:offset] or patched[offset+size:]!=data[offset+size:]:
-                raise RuntimeError('Unexpected binary changes')
-            log('PATCH_SCOPE_OK: only root CA PEM slot changed; other certificates and binary size unchanged')
+            patched=data
+            for slot,certfile in zip(SLOTS+PC_SLOTS,certfiles):
+                patched=patch_slots(patched,certfile.read_bytes(),(slot,))
+                log(f'CERT_SLOT offset=0x{slot[0]:08X} capacity={slot[1]} pem_bytes={len(certfile.read_bytes())}')
+            if len(patched)!=len(data): raise RuntimeError('Unexpected binary size')
+            reverted=bytearray(patched)
+            for offset,size,_ in SLOTS+PC_SLOTS:
+                reverted[offset:offset+size]=data[offset:offset+size]
+            if reverted!=data: raise RuntimeError('Unexpected binary changes')
+            log('PATCH_SCOPE_OK: only three server trust PEM slots changed; DS2 client certificate and binary size unchanged')
             if backup_path(original).exists() or journal_path(original).exists(): raise RuntimeError('Backup or journal exists; run RESTAURAR.bat')
             if input('Jogo fechado? Digite SIM para autorizar a troca temporaria: ').strip().upper()!='SIM': raise RuntimeError('Cancelled')
             if game_running(): raise RuntimeError('Game started before swap; cancelled')
