@@ -1,0 +1,46 @@
+DARKSIDERS II REBORN PC - v0.34 NATIVE RESEARCH
+
+This is a separate READ-ONLY research package, NOT a replacement mod.
+Keep v0.33 and its compiled ZIP. No new server, DLL, injection, hooks,
+network interception, certificate/trust edits, or changes to game/hosts.
+The existing v0.33 gifting runtime remains unchanged.
+
+1. Close game and Reborn. Run v0.33 DIAGNOSTICO.bat: clean must be true.
+2. Save Steam launch options, then clear them temporarily. Do not remove
+   consent, backups or local data. Back up your saves before experiments.
+3. Extract this research ZIP outside the game, e.g. Downloads.
+4. Launch ORIGINAL Darksiders II through Steam normally, without Reborn.
+5. At the main menu, run AUDITAR-034.bat normally (not as admin), Enter
+   for default game path or enter actual path, then M. Keep game open.
+6. Load your save, open Serpent Tome, then run the batch again and choose T.
+   A server error is expected without Reborn. Do not send any item.
+7. Close the game normally. Restore the saved Steam launch options and run
+   DIAGNOSTICO.bat before reusing v0.33.
+8. Review and send the two native-034-*.json files from this research folder.
+   Do not send game files, dumps, saves, IDs, tokens or certificates.
+
+Requires existing 64-bit Python 3.13 for DEVELOPMENT AUDIT ONLY; no PyInstaller
+build required. Final-user v0.33 still needs no separate Python installation.
+The audit rejects an unverified executable, outstanding backup/journal, old
+hosts mappings or ambiguous running game. It snapshots module metadata with
+Windows Tool Help, classifies game/Windows modules, and counts other modules
+without exposing their paths or names. It writes only a new local JSON report.
+It checks original EXE hash and hosts digest before and after. No proof of an
+official extension point, TLS API or supported DLL loading route is implied.
+Linux synthetic tests passed; Windows API calls remain untested.
+
+Native decision: keep TLS verification; do not use DLL search-order hijacking,
+replace Steam libraries, install system CAs or disable validation. Imports alone
+are not a native mod API. A supported extension point or documented protocol
+configuration must be established before attempting a new implementation.
+
+Administrative boundary: current v0.33 elevated bundle and file IPC remain in
+user-writable paths. Future design needs protected installation (e.g. ACLs in
+Program Files), immutable trusted admin dependencies, a narrow authenticated
+IPC surface, constrained filesystem targets and controlled rollback tests.
+Separation of EXEs alone is not a security boundary. No ACLs changed here.
+
+References:
+https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-search-order
+https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-security
+https://learn.microsoft.com/en-us/windows/win32/api/tlhelp32/nf-tlhelp32-createtoolhelp32snapshot
