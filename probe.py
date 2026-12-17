@@ -437,8 +437,8 @@ def serve_one(raw,ctx,log,http=False):
         log(f'TLS_SUMMARY rx_bytes={received} tx_bytes={sent} handshake_wire_counts_only')
     return False
 
-def main():
-    ap=argparse.ArgumentParser(); ap.add_argument('--restore',action='store_true'); args=ap.parse_args()
+def main(argv=None, *, choose_exe=select_exe, ask=input, should_stop=None, on_log=None):
+    ap=argparse.ArgumentParser(); ap.add_argument('--restore',action='store_true'); args=ap.parse_args(argv)
     if os.name!='nt': raise SystemExit('Windows only (except module-level self-test)')
     if not ctypes.windll.shell32.IsUserAnAdmin(): raise SystemExit('Run TESTAR.bat or RESTAURAR.bat as administrator.')
     path=Path(os.environ['SystemRoot'])/'System32/drivers/etc/hosts'
@@ -447,15 +447,17 @@ def main():
         line=f'[{dt.datetime.now():%H:%M:%S}] {msg}'
         print(line,flush=True)
         with logpath.open('a',encoding='utf-8') as f: f.write(line+'\n')
+        if on_log is not None: on_log(line)
     if args.restore:
         try: restore(path,log)
         except Exception as exc: log(f'HOSTS_RESTORE_FAILED {exc}')
-        original=select_exe()
+        original=choose_exe()
         if original.name.lower()!='darksiders2.exe': raise SystemExit('Nome invalido')
         try: restore_with_retry(original,log)
         except Exception as exc: log(f'EXE_RESTORE_FAILED {exc}; backup preservado')
         return
     import msvcrt
+    protocol.local_pair=None
     added=False
     original=None
     swap_started=False
@@ -466,7 +468,7 @@ def main():
         try:
             contexts,certfiles=make_context(folder,dual=True)
             log('CERT_CREATED GDS root RSA2048; two distinct compact PC CAs RSA1024; leaves RSA2048; no Windows trust changes')
-            original=select_exe()
+            original=choose_exe()
             log('EXE_PATH '+str(original))
             if original.name.lower()!='darksiders2.exe' or not original.is_file(): raise RuntimeError('Original invalido')
             if game_running(): raise RuntimeError('Feche o jogo antes de iniciar')
@@ -487,19 +489,20 @@ def main():
             if reverted!=data: raise RuntimeError('Unexpected binary changes')
             log('PATCH_SCOPE_OK: only three server trust PEM slots changed; DS2 client certificate and binary size unchanged')
             if backup_path(original).exists() or journal_path(original).exists(): raise RuntimeError('Backup or journal exists; run RESTAURAR.bat')
-            if input('Jogo fechado? Digite SIM para autorizar a troca temporaria: ').strip().upper()!='SIM': raise RuntimeError('Cancelled')
-            mode=input('Modo: ENTER = diagnostico; ENVIO = validar gravacao local do presente: ').strip().upper()
+            if ask('Jogo fechado? Digite SIM para autorizar a troca temporaria: ').strip().upper()!='SIM': raise RuntimeError('Cancelled')
+            mode=ask('Modo: ENTER = diagnostico; ENVIO = validar gravacao local do presente: ').strip().upper()
             if mode=='ENVIO':
                 from local_pair import LocalPair
                 print('Somente sua conta precisa entrar no jogo. O presente fica no banco local, sem entrega ao amigo. Use um amigo que autorizou o teste e um item descartavel. Faca backup do save. Nao exponha portas.')
-                if input('Voce aceita o teste local sem entrega remota, com destinatario consentindo? Digite ACEITO: ').strip().upper()!='ACEITO': raise RuntimeError('Local pair cancelled')
-                active=input('Seu SteamID64 (17 digitos): ').strip()
-                other=input('SteamID64 do amigo autorizado (17 digitos; nao precisa entrar neste PC): ').strip()
+                if ask('Voce aceita o teste local sem entrega remota, com destinatario consentindo? Digite ACEITO: ').strip().upper()!='ACEITO': raise RuntimeError('Local pair cancelled')
+                active=ask('Seu SteamID64 (17 digitos): ').strip()
+                other=ask('SteamID64 do amigo autorizado (17 digitos; nao precisa entrar neste PC): ').strip()
                 protocol.local_pair=LocalPair(ROOT/'mailbox-local.sqlite3','/steam/'+active,'/steam/'+other)
                 log('LOCAL_OUTBOX_ENABLED operator authorization only; no Steam identity verification or remote delivery; private database')
             elif mode=='':
                 log('DIAGNOSTIC_MODE no writes')
             else: raise RuntimeError('Unknown mode; cancelled')
+            if should_stop is not None and should_stop(): raise RuntimeError('Cancelled before swap')
             if game_running(): raise RuntimeError('Game started before swap; cancelled')
             swap_started=True
             copy_digest=swap_exe(original,data,patched,log)
@@ -520,10 +523,18 @@ def main():
                 log('READY | start via Steam normally; visit Serpent Tome; close game and press Q | auto-stop 600s')
                 deadline=time.monotonic()+600
                 seen=set(); next_poll=0; sessions=0; poll_error=False
+                next_stop_check=0; stop_pending=False
                 while time.monotonic()<deadline:
-                    if msvcrt.kbhit() and msvcrt.getwch().lower()=='q':
-                        if game_running(): log('STOP_DEFERRED: feche o jogo e pressione Q novamente')
-                        else: break
+                    if should_stop is None:
+                        requested=msvcrt.kbhit() and msvcrt.getwch().lower()=='q'
+                    else:
+                        requested=should_stop()
+                    if requested and not stop_pending:
+                        stop_pending=True
+                        log('STOP_REQUESTED: feche o jogo para restaurar')
+                    if stop_pending and time.monotonic()>=next_stop_check:
+                        next_stop_check=time.monotonic()+2
+                        if not game_running(): break
                     if time.monotonic()>=next_poll:
                         next_poll=time.monotonic()+.5
                         try:
@@ -553,6 +564,7 @@ def main():
             if swap_started:
                 try: restore_with_retry(original,log)
                 except Exception as exc: log(f'EXE_RESTORE_FAILED {exc}; close game and run RESTAURAR.bat; backup preserved')
+            protocol.local_pair=None
             log('END | local send validation; no Steam authentication or remote delivery; database retained if enabled')
 
 if __name__=='__main__': main()
