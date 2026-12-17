@@ -1,0 +1,11 @@
+Private research build; NOT cleared for redistribution.
+
+The build gathers package metadata and license/notice files from installed
+Python distributions. Some packages are build-only and some runtime notices
+may not be included in dist-info. Review inventory against actual bundled DLLs,
+CPython and its bundled libraries, OpenSSL, PyInstaller's bootloader and
+exception, cryptography and transitive dependencies, and project provenance.
+Consult repository credits and upstream license terms before distribution.
+Do not distribute the proprietary Darksiders II executable, game assets, user
+saves, certificates, local mailbox data or private logs. No rights in the game
+or its trademarks are granted by this alpha. A hash manifest is not a signature.

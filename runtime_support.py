@@ -56,5 +56,6 @@ def launch_game(command,cwd):
 def run_system(name,args,**kwargs):
     if name not in ('tasklist.exe','ipconfig.exe'): raise ValueError('Unexpected system tool')
     executable=system_dir()/name
+    if os.name=='nt': kwargs.setdefault('creationflags',subprocess.CREATE_NO_WINDOW)
     with external_context() as env:
         return subprocess.run([str(executable),*args],cwd=system_dir(),shell=False,env=env,**kwargs)

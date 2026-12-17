@@ -11,6 +11,7 @@ from pathlib import Path
 import select
 import socket
 import ssl
+import sys
 import subprocess
 import struct
 import tempfile
@@ -266,7 +267,7 @@ def wait_for_exit(log, seconds=90):
     announced=False
     while game_running():
         if not announced:
-            log('WAIT_GAME_EXIT: feche o Darksiders II para restaurar o executavel; nao feche esta janela')
+            log('WAIT_GAME_EXIT: feche o Darksiders II para restaurar o executavel; mantenha o Reborn ativo')
             announced=True
         if time.monotonic()>=deadline: raise RuntimeError('Game still running; backup preserved; run RESTAURAR.bat after closing')
         time.sleep(2)
@@ -438,7 +439,7 @@ def serve_one(raw,ctx,log,http=False):
         log(f'TLS_SUMMARY rx_bytes={received} tx_bytes={sent} handshake_wire_counts_only')
     return False
 
-def main(on_ready=None, confirm_auto=None):
+def main(on_ready=None, confirm_auto=None, log_sink=None, interactive_console=True, before_restore=None):
     ap=argparse.ArgumentParser(); ap.add_argument('--restore',action='store_true'); ap.add_argument('--exe',type=Path); ap.add_argument('--auto-local',action='store_true'); ap.add_argument('--start-game',action='store_true'); args=ap.parse_args()
     if (args.start_game and not args.auto_local) or (args.auto_local and (args.restore or args.exe is None)):
         ap.error('Auto local requires --exe; --start-game requires --auto-local; restore is separate')
@@ -448,24 +449,29 @@ def main(on_ready=None, confirm_auto=None):
     logpath=ROOT/('send-validation-test-'+dt.datetime.now().strftime('%Y%m%d-%H%M%S')+'.txt')
     def log(msg):
         line=f'[{dt.datetime.now():%H:%M:%S}] {msg}'
-        print(line,flush=True)
+        if log_sink is not None:
+            log_sink(msg); return
+        if sys.stdout is not None: print(line,flush=True)
         with logpath.open('a',encoding='utf-8') as f: f.write(line+'\n')
     if args.restore:
         original=args.exe or select_exe()
         if original.name.lower()!='darksiders2.exe': raise SystemExit('Nome invalido')
         try:
+            if before_restore is not None: before_restore()
             restore_with_retry(original,log)
             if not original.is_file() or digest_file(original)!=EXPECTED: raise RuntimeError('Original hash not verified; hosts retained')
             restore(path,log)
-        except Exception as exc: log(f'RECOVERY_FAILED {exc}; preserve backup and hosts until recovery')
-        return
+        except Exception as exc:
+            log(f'RECOVERY_FAILED {exc}; preserve backup and hosts until recovery'); return 1
+        return 0
     import msvcrt
     protocol.local_pair=None
     added=False
     original=None
     swap_started=False
     copy_digest=None
-    log('DS2 v0.32-safety-alpha | loopback | no auth or credential logging')
+    succeeded=False
+    log('DS2 v0.33-runtime-alpha | loopback | no auth or credential logging')
     log('OPENSSL '+ssl.OPENSSL_VERSION)
     with tempfile.TemporaryDirectory(prefix='ds2-local-tls-') as folder:
         try:
@@ -495,7 +501,7 @@ def main(on_ready=None, confirm_auto=None):
             if args.auto_local:
                 from auto_local import AutoLocalOutbox, active_profile
                 active=active_profile()
-                print('Teste local: sem entrega remota. Use item descartavel e um amigo que consentiu. Feche o jogo e faca backup do save.')
+                if sys.stdout is not None: print('Teste local: sem entrega remota. Use item descartavel e um amigo que consentiu. Feche o jogo e faca backup do save.')
                 if not (confirm_auto() if confirm_auto is not None else input('Autoriza a troca temporaria e o armazenamento local? Digite SIM: ').strip().upper()=='SIM'): raise RuntimeError('Cancelled')
                 protocol.local_pair=AutoLocalOutbox(ROOT/'outbox-local',active)
                 log('AUTO_LOCAL_ENABLED active Steam registry account; inbox profile must match; recipient selected in game; no remote delivery')
@@ -555,7 +561,7 @@ def main(on_ready=None, confirm_auto=None):
                                 log('GAME_EXITED_AUTO_RESTORE'); break
                         elif now>=deadline:
                             log('GAME_START_TIMEOUT'); break
-                    if msvcrt.kbhit() and msvcrt.getwch().lower()=='q':
+                    if interactive_console and msvcrt.kbhit() and msvcrt.getwch().lower()=='q':
                         if game_running(): log('STOP_DEFERRED: feche o jogo para restaurar')
                         else: break
                     if time.monotonic()>=next_poll:
@@ -578,21 +584,26 @@ def main(on_ready=None, confirm_auto=None):
                             serve_one(raw,contexts[port],log,http=True)
                             log(f'SESSION_END id={sessions} | listening continues')
                 log(f'PROBE_COMPLETE sessions={sessions}')
+                succeeded=game_seen if args.auto_local else True
         except KeyboardInterrupt: log('STOP requested')
         except Exception as exc: log(f'ERROR {type(exc).__name__}: {exc}')
         finally:
             original_verified=not swap_started
             if swap_started:
                 try:
+                    if before_restore is not None: before_restore()
                     restore_with_retry(original,log)
                     original_verified=original.is_file() and digest_file(original)==EXPECTED
-                except Exception as exc: log(f'EXE_RESTORE_FAILED {exc}; close game and run recovery; backup preserved')
+                except Exception as exc:
+                    succeeded=False; log(f'EXE_RESTORE_FAILED {exc}; close game and run recovery; backup preserved')
             if added and original_verified:
                 try: restore(path,log)
-                except Exception as exc: log(f'RESTORE_FAILED {exc}; run recovery')
+                except Exception as exc:
+                    succeeded=False; log(f'RESTORE_FAILED {exc}; run recovery')
             elif added:
                 log('HOSTS_RETAINED until original executable is verified; close game and run recovery')
             protocol.local_pair=None
             log('END | local send validation; no Steam authentication or remote delivery; database retained if enabled')
+    return 0 if succeeded else 1
 
 if __name__=='__main__': main()

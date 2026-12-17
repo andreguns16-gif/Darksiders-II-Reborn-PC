@@ -15,10 +15,13 @@ from steam_entry_test import checked_command
 import release_config
 import recovery_guard
 import recovery_assist
+import entry_roles
+import session_logs
+import package_verify
 import runtime_support
 import tempfile
 
-ROOT = Path(sys.executable if getattr(sys,'frozen',False) else __file__).resolve().parent
+ROOT = entry_roles.frozen_root(sys.executable) if getattr(sys,'frozen',False) else Path(__file__).resolve().parent
 
 def invocation(args):
     return [sys.executable, *([] if getattr(sys,'frozen',False) else [str(Path(__file__).resolve())]), *args]
@@ -85,13 +88,30 @@ def mutex(name):
         kernel.CloseHandle(handle)
 
 
+def steam_invocation():
+    if getattr(sys,'frozen',False): return [str(ROOT/'Reborn.exe')]
+    return [sys.executable,str(ROOT/'gui_entry.py')]
+
+
+def admin_invocation(args):
+    if not entry_roles.allowed('admin',args) or args==['--check']:
+        raise ValueError('Invalid privileged operation')
+    if getattr(sys,'frozen',False):
+        executable=ROOT/'Admin'/'RebornAdmin.exe'
+        recovery_guard.ordinary_path(executable)
+        if not executable.is_file(): raise RuntimeError('Administrative component missing')
+        return [str(executable),*args]
+    return [sys.executable,str(ROOT/'admin_entry.py'),*args]
+
+
 def elevate_args(args):
     shell = ctypes.windll.shell32.ShellExecuteW
     shell.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p,
                       ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_int]
     shell.restype = ctypes.c_void_p
-    params = subprocess.list2cmdline(invocation(args)[1:])
-    result = shell(None, 'runas', sys.executable, params, str(ROOT), 1)
+    command = admin_invocation(args)
+    params = subprocess.list2cmdline(command[1:])
+    result = shell(None, 'runas', command[0], params, str(ROOT), 1)
     if not result or result <= 32:
         raise RuntimeError('UAC denied or server could not start')
 
@@ -116,13 +136,15 @@ def worker(name):
         if original != game:
             raise RuntimeError('Unexpected executable')
         write_state(session / 'ready.json', {'digest': digest, 'time': time.monotonic()})
+    server_ok = False
     try:
         with mutex(r'Local\DS2-Reborn-Portable'):
             recovery_guard.require_clean(game,hosts)
             if not release_config.has_consent(ROOT,game):
                 raise RuntimeError('Configure consent before starting the server')
             sys.argv = [sys.argv[0], '--auto-local', '--exe', str(game)]
-            probe.main(on_ready=announce, confirm_auto=lambda:release_config.has_consent(ROOT,game))
+            with session_logs.open_log(ROOT,'send-validation-test',name) as log:
+                server_ok = probe.main(on_ready=announce, confirm_auto=lambda:release_config.has_consent(ROOT,game), log_sink=log, interactive_console=False, before_restore=lambda:recovery_guard.require_recoverable(game,hosts)) == 0 and not log.failed
     finally:
         clean = False
         try:
@@ -132,19 +154,18 @@ def worker(name):
                      and probe.MARKER not in hosts.read_bytes())
         except OSError:
             pass
-        write_state(session / 'done.json', {'clean': clean})
-    return 0 if clean and (session / 'ready.json').exists() else 1
+        write_state(session / 'done.json', {'clean': clean, 'server_ok': server_ok})
+    if not clean or not server_ok:
+        raise RuntimeError('Server or restoration not verified; inspect logs and recovery status')
+    return 0 if (session / 'ready.json').exists() else 1
 
 
 def wrapper(args):
     with mutex(r'Local\DS2-Reborn-SteamEntry'):
-        with (ROOT / 'steam-reborn-test.txt').open('w', encoding='utf-8') as out:
-            def log(message):
-                line = f'[{datetime.datetime.now():%H:%M:%S}] {message}'
-                print(line, flush=True)
-                out.write(line + '\n'); out.flush()
+        token=uuid.uuid4().hex
+        with session_logs.open_log(ROOT,'steam-reborn-test',token) as log:
             try:
-                log('STEAM_REBORN v0.32 experimental')
+                log('STEAM_REBORN v0.33 experimental')
                 recovery_guard.require_clean(ROOT.parent/'Darksiders2.exe',runtime_support.hosts_path())
                 command, cwd = checked_command(args, ROOT)
                 log('ORIGINAL_SHA256_OK; STEAM_COMMAND_OK')
@@ -153,7 +174,8 @@ def wrapper(args):
                 if probe.game_running():
                     raise RuntimeError('Close game before starting')
                 release_config.require_clean(Path(command[0]),runtime_support.hosts_path())
-                session = ROOT / 'steam-sessions' / uuid.uuid4().hex
+                session = ROOT / 'steam-sessions' / token
+                recovery_guard.ordinary_path(session/'ready.json')
                 session.mkdir(parents=True, exist_ok=False)
                 elevate(session)
                 log('SERVER_UAC_REQUESTED; installation consent recorded')
@@ -179,6 +201,8 @@ def wrapper(args):
                             raise RuntimeError('Restoration not verified; run recovery after server closes')
                         recovery_guard.require_clean(Path(command[0]),runtime_support.hosts_path())
                         log('RESTORE_VERIFIED original SHA-256; hosts marker absent')
+                        if done.get('server_ok') is not True or log.failed:
+                            raise RuntimeError('Session or log verification failed; original restored')
                         return 0 if code == 0 else 1
                     time.sleep(.5)
                 raise RuntimeError('Restore status timeout; inspect server log')
@@ -212,6 +236,13 @@ def main():
         report['clean']=report.get('clean',False) and report['recovery']['state']=='clean'
         print(json.dumps(report,indent=2))
         return 0
+    if sys.argv[1:] == ['--verify-package']:
+        report=package_verify.verify(ROOT)
+        print(json.dumps(report,indent=2))
+        return 0 if report['verified'] else 1
+    if sys.argv[1:] == ['--logs']:
+        os.startfile(str(session_logs.directory(ROOT)))
+        return 0
     if sys.argv[1:] == ['--assist-recovery']:
         game=ROOT.parent/'Darksiders2.exe'
         hosts=runtime_support.hosts_path()
@@ -225,7 +256,9 @@ def main():
                 if not ctypes.windll.shell32.IsUserAnAdmin(): raise RuntimeError('Run recovery as administrator')
                 recovery_guard.require_recoverable(game,hosts)
                 sys.argv=[sys.argv[0],'--restore','--exe',str(game)]
-                probe.main()
+                with session_logs.open_log(ROOT,'recovery-test',uuid.uuid4().hex) as log:
+                    code = probe.main(log_sink=log, interactive_console=False, before_restore=lambda:recovery_guard.require_recoverable(game,hosts))
+                    if code != 0 or log.failed: raise RuntimeError('Recovery or log verification failed')
                 release_config.require_clean(game,hosts)
                 recovery_guard.require_clean(game,hosts)
                 print('Recovery verified')
@@ -236,19 +269,39 @@ def main():
                 print('Consent removed. Restore Steam launch options, then move Reborn out of game folder. Keep saves and local data.'); return 0
             if not release_config.enable(ROOT,game,hosts): return 1
             print('Steam launch options:')
-            print(subprocess.list2cmdline(invocation([]))+' %command%')
+            print(subprocess.list2cmdline(steam_invocation())+' %command%')
             return 0
     if len(sys.argv) == 3 and sys.argv[1] == '--worker':
         return worker(sys.argv[2])
     return wrapper(sys.argv[1:])
 
 
-if __name__ == '__main__':
+def run_entry(role):
     requested_mode = sys.argv[1:]
     try:
-        code = main()
-    except (OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:
-        print('Reborn: ' + str(exc), file=sys.stderr)
-        if requested_mode in (['--recover'],['--assist-recovery']): show_error(str(exc))
-        code = 1
-    raise SystemExit(code)
+        if not entry_roles.allowed(role,requested_mode):
+            raise RuntimeError('Use CONFIGURAR.bat, DIAGNOSTICO.bat or launch Darksiders II through Steam')
+        if role != 'admin' and os.name=='nt' and ctypes.windll.shell32.IsUserAnAdmin():
+            raise RuntimeError('Use the normal user account, not administrator')
+        if role=='steam' and requested_mode!=['--check'] and os.name=='nt':
+            game=ROOT.parent/'Darksiders2.exe'; hosts=runtime_support.hosts_path()
+            if Path(requested_mode[0]).resolve()!=game.resolve():
+                raise RuntimeError('Unexpected executable path')
+            if recovery_guard.assess(game,hosts)['state']=='recoverable':
+                recovery_assist.assist(game,hosts,recovery_guard.assess,probe.game_running,lambda:elevate_args(['--recover']))
+                return 1  # Never start the game in the same invocation as recovery.
+        return main()
+    except (OSError, ValueError, RuntimeError, KeyError, TypeError, SystemExit) as exc:
+        message = str(exc)
+        if sys.stderr is not None: print('Reborn: '+message,file=sys.stderr)
+        if role != 'cli' or requested_mode==['--assist-recovery']:
+            show_error(message)
+        try:
+            with session_logs.open_log(ROOT,'startup-error',uuid.uuid4().hex) as log:
+                log('STARTUP_FAILED '+type(exc).__name__+': '+message)
+        except (OSError,ValueError,RuntimeError): pass
+        return 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(run_entry('cli'))

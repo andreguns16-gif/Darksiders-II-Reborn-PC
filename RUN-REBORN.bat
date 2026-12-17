@@ -3,22 +3,22 @@ setlocal
 cd /d "%~dp0" || goto fail
 if exist Reborn.exe goto binary
 if not exist .venv\Scripts\python.exe (
-  echo Python environment missing. Run INSTALAR.bat in this Reborn folder first.
+  echo Python environment missing. Build with COMPILAR-033.bat or run INSTALAR.bat for source mode.
   exit /b 2
 )
-if not exist steam_entry.py (
-  echo steam_entry.py missing. Extract the full update into Reborn.
-  exit /b 2
-)
-".venv\Scripts\python.exe" steam_entry.py %*
+".venv\Scripts\python.exe" cli_entry.py %*
 exit /b %errorlevel%
 :binary
-if not exist _internal\ (
-  echo Portable dependencies missing. Extract the entire Reborn folder.
-  exit /b 2
-)
-Reborn.exe %*
+if not exist Tools\RebornCLI.exe goto incomplete
+if not exist Tools\_internal\ goto incomplete
+if not exist Admin\RebornAdmin.exe goto incomplete
+if not exist Admin\_internal\ goto incomplete
+if not exist _internal\ goto incomplete
+Tools\RebornCLI.exe %*
 exit /b %errorlevel%
+:incomplete
+echo Portable components missing. Extract the entire Reborn folder. Do not mix versions.
+exit /b 2
 :fail
 echo Cannot open Reborn folder.
 exit /b 2
