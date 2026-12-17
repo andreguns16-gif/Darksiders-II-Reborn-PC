@@ -1,9 +1,28 @@
-DS2 Reborn PC v0.10 - temporary executable swap
-1. Feche o jogo, mantenha Steam aberta. Extraia em pasta nova. Execute INSTALAR.bat.
-2. TESTAR.bat como administrador. Informe caminho de Darksiders2.exe e confirme SIM.
-3. Apos READY, abra o jogo normalmente pela Steam. Teste Serpent Tome.
-4. Feche o jogo antes de Q. Envie swap-test-*.txt. Limite automatico de 600 s.
-5. Se houver interrupcao, EXE_RESTORE_FAILED ou jogo ainda aberto no fim, feche o jogo, execute RESTAURAR.bat como administrador e informe o mesmo caminho. Confirme EXE_RESTORE_OK. Nao apague o backup .bak. Se houver problema, Steam Verificar integridade pode recuperar os arquivos originais.
-6. Nao verifique integridade ou atualize o jogo durante o teste. Nao use para jogar normalmente.
+Darksiders II Reborn PC v0.11 - TLS Trace
+Windows 10/11, Python 3.12/3.13, cryptography.
 
-Apenas dois certificados publicos incorporados sao substituidos temporariamente. SHA256 original obrigatorio. Backup e journal no diretorio do jogo, troca atomica, restauracao por hash. Se o executavel mudar de forma inesperada, nao sera sobrescrito. Hosts: apenas dominio GDS, restauracao ao sair. TLS 1.0 e certificado RSA1024 temporario apenas em loopback. Nenhuma alteracao no repositorio de certificados do Windows, Steam, autenticacao ou conquistas. Nenhum dado HTTP lido ou enviado. Windows e jogo real ainda nao testados pelo autor.
+Caminho padrao: D:\SteamLibrary\steamapps\common\Darksiders 2\Darksiders2.exe
+SHA256 original: 39fed14186c343fdf7f7d87b6fa779247a715347084d9e14a2708a0d7bf951b9
+
+1. Extraia em nova pasta. Feche o jogo. Execute INSTALAR.bat.
+2. IMPORTANTE: execute RESTAURAR.bat como administrador ANTES do teste,
+   para recuperar qualquer backup da v0.10. Aguarde EXE_RESTORE_OK ou
+   EXE_RESTORE: no v0.10 backup. Se falhar, pare e preserve o backup.
+3. Execute TESTAR.bat como administrador. Confira EXE_SHA256 e digite SIM.
+4. Apos READY, abra pela Steam, tente acessar o Serpent Tome.
+5. Feche o jogo e pressione Q. Confirme EXE_RESTORE_OK.
+6. Envie apenas tls-trace-*.txt do teste (nao envie certificados/chaves/backups).
+
+Mantem os mesmos dois slots de certificados e formato de backup/journal e
+marcador hosts da v0.10 para permitir recuperacao. Nenhuma outra alteracao
+no binario. Recusa iniciar se houver recuperacao pendente ou jogo aberto.
+Se for interrompido, feche o jogo e rode RESTAURAR.bat como administrador.
+Nao apague backups enquanto a restauracao nao estiver verificada.
+
+TLS 1.0 legado apenas em 127.0.0.1:443, sem instalar certificados no Windows.
+Registra somente metadados dos registros/mensagens TLS, nao o conteudo.
+Nao processa HTTP, autenticacao ou conquistas. Encerra apos handshake.
+TESTAR.bat tem limite de 600s; a restauracao pode aguardar o jogo fechar.
+A negociacao TLS e a recuperacao foram testadas em ambiente Linux com
+cliente TLS e arquivos simulados. APIs Windows e jogo real nao testados.
+selftest.py executa testes locais sem modificar o jogo ou hosts.

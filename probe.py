@@ -1,5 +1,6 @@
 import argparse
 import ctypes
+import csv
 import hashlib
 import json
 import datetime as dt
@@ -19,6 +20,7 @@ MARKER = b'# DS2-REBORN-V010-LOCAL-PROBE'
 BLOCK = b'\r\n127.0.0.1 ds2.gds.thqconnect.com ds2.gds.thqconnect.com. ' + MARKER + b'\r\n'
 CIPHERS = 'ECDHE-RSA-AES256-SHA:ECDHE-RSA-AES128-SHA:AES256-SHA:AES128-SHA:@SECLEVEL=0'
 ROOT = Path(__file__).resolve().parent
+DEFAULT_EXE = Path(r'D:\SteamLibrary\steamapps\common\Darksiders 2\Darksiders2.exe')
 
 EXPECTED = '39fed14186c343fdf7f7d87b6fa779247a715347084d9e14a2708a0d7bf951b9'
 SLOTS = ((0x00ED76B8,870,'e8861958e349d49b8c7ba34b5518abc5943e94d61377256079ee990d5498fb70'),(0x00ED7A20,860,'303c33068572cb621063c042b84e1a77b22afc43fb0d25fef9067d7e483c9325'))
@@ -204,23 +206,109 @@ def owner_is_game(peerport,localport,original,digest,log):
         time.sleep(.05)
     log('OWNER_TCP_ROW_NOT_FOUND'); return False
 
+def game_running():
+    result=subprocess.run(['tasklist','/FI','IMAGENAME eq Darksiders2.exe','/FO','CSV','/NH'],capture_output=True,text=True,errors='replace',timeout=10)
+    if result.returncode: raise RuntimeError('tasklist failed; refusing executable changes')
+    return any(row and row[0].lower()=='darksiders2.exe' for row in csv.reader(result.stdout.splitlines()))
+
+def wait_for_exit(log, seconds=90):
+    deadline=time.monotonic()+seconds
+    announced=False
+    while game_running():
+        if not announced:
+            log('WAIT_GAME_EXIT: feche o Darksiders II para restaurar o executavel; nao feche esta janela')
+            announced=True
+        if time.monotonic()>=deadline: raise RuntimeError('Game still running; backup preserved; run RESTAURAR.bat after closing')
+        time.sleep(2)
+
+def restore_with_retry(original,log):
+    wait_for_exit(log)
+    for attempt in range(6):
+        try: return restore_exe(original,log)
+        except OSError as exc:
+            if attempt==5: raise
+            log(f'EXE_RESTORE_RETRY attempt={attempt+1} winerror={getattr(exc,"winerror",None)}')
+            time.sleep(2)
+
+def select_exe():
+    if DEFAULT_EXE.is_file() or backup_path(DEFAULT_EXE).exists() or journal_path(DEFAULT_EXE).exists(): return DEFAULT_EXE
+    return Path(input('Executavel nao localizado. Cole o caminho completo: ').strip().strip(chr(34)))
+
+class RecordTrace:
+    # Only record metadata; never log packet bodies, random values, certificates or auth data.
+    def __init__(self, direction, log):
+        self.direction=direction; self.log=log; self.buf=bytearray(); self.hs=bytearray(); self.encrypted=False
+    def feed(self,data):
+        self.buf.extend(data)
+        while len(self.buf)>=5:
+            kind,major,minor,n=struct.unpack_from('!BBBH',self.buf)
+            if n>18432:
+                self.log(f'TLS_TRACE_INVALID dir={self.direction} record_length={n}'); self.buf.clear(); return
+            if len(self.buf)<5+n: return
+            body=bytes(self.buf[5:5+n]); del self.buf[:5+n]
+            label={20:'CHANGE_CIPHER_SPEC',21:'ALERT',22:'HANDSHAKE',23:'APPLICATION_DATA'}.get(kind,str(kind))
+            self.log(f'TLS_RECORD dir={self.direction} type={label} version=0x{major:02x}{minor:02x} length={n}')
+            if kind==20: self.encrypted=True; self.hs.clear()
+            elif kind==21 and not self.encrypted and n==2:
+                self.log(f'TLS_ALERT dir={self.direction} level={body[0]} description={body[1]}')
+            elif kind==22 and not self.encrypted:
+                self.hs.extend(body)
+                while len(self.hs)>=4:
+                    h=self.hs[0]; size=int.from_bytes(self.hs[1:4],'big')
+                    if size>1024*1024: self.hs.clear(); break
+                    if len(self.hs)<size+4: break
+                    del self.hs[:size+4]
+                    name={1:'ClientHello',2:'ServerHello',11:'Certificate',12:'ServerKeyExchange',13:'CertificateRequest',14:'ServerHelloDone',15:'CertificateVerify',16:'ClientKeyExchange',20:'Finished'}.get(h,str(h))
+                    self.log(f'TLS_HANDSHAKE dir={self.direction} message={name} length={size}')
+
 def serve_one(raw,ctx,log):
-    raw.settimeout(8)
+    incoming,outgoing=ssl.MemoryBIO(),ssl.MemoryBIO()
+    tls=ctx.wrap_bio(incoming,outgoing,server_side=True)
+    traces={d:RecordTrace(d,log) for d in ('RX','TX')}
+    deadline=time.monotonic()+12
+    received=sent=0
+    stage='before_client_hello'
+    def drain():
+        nonlocal sent,stage
+        while outgoing.pending:
+            data=outgoing.read(); traces['TX'].feed(data)
+            raw.sendall(data); sent+=len(data); stage='server_tls_bytes_sent'
+            log(f'TLS_TX_OK bytes={len(data)}')
     try:
-        with ctx.wrap_socket(raw,server_side=True) as tls:
-            log(f'TLS_OK version={tls.version()} cipher={tls.cipher()[0]}')
-            # No application data read, written or logged. Close immediately.
+        while time.monotonic()<deadline:
+            raw.settimeout(max(.1,deadline-time.monotonic()))
+            try:
+                tls.do_handshake(); drain()
+                log(f'TLS_OK version={tls.version()} cipher={tls.cipher()[0]}')
+                return True
+            except ssl.SSLWantReadError:
+                drain()
+                data=raw.recv(16384)
+                if not data:
+                    log(f'TLS_PEER_EOF stage={stage}'); return False
+                received+=len(data)
+                if received>256*1024: raise RuntimeError('TLS receive limit')
+                if stage=='before_client_hello': stage='client_tls_bytes_received'
+                traces['RX'].feed(data); incoming.write(data)
+            except ssl.SSLWantWriteError:
+                drain()
+        log(f'TLS_TIMEOUT stage={stage}')
     except ssl.SSLError as exc:
-        log(f'TLS_ERROR library={exc.library} reason={exc.reason} errno={exc.errno}')
+        log(f'TLS_ERROR stage={stage} library={exc.library} reason={exc.reason} errno={exc.errno}')
+        try: drain()
+        except OSError: pass
     except OSError as exc:
-        log(f'TLS_IO_ERROR type={type(exc).__name__} errno={exc.errno}')
+        log(f'TLS_IO_ERROR stage={stage} type={type(exc).__name__} errno={exc.errno} winerror={getattr(exc,"winerror",None)}')
+    finally:
+        log(f'TLS_SUMMARY rx_bytes={received} tx_bytes={sent} no_application_data_processed')
+    return False
 
 def main():
     ap=argparse.ArgumentParser(); ap.add_argument('--restore',action='store_true'); args=ap.parse_args()
     if os.name!='nt': raise SystemExit('Windows only (except module-level self-test)')
     if not ctypes.windll.shell32.IsUserAnAdmin(): raise SystemExit('Run TESTAR.bat or RESTAURAR.bat as administrator.')
     path=Path(os.environ['SystemRoot'])/'System32/drivers/etc/hosts'
-    logpath=ROOT/('swap-test-'+dt.datetime.now().strftime('%Y%m%d-%H%M%S')+'.txt')
+    logpath=ROOT/('tls-trace-'+dt.datetime.now().strftime('%Y%m%d-%H%M%S')+'.txt')
     def log(msg):
         line=f'[{dt.datetime.now():%H:%M:%S}] {msg}'
         print(line,flush=True)
@@ -228,9 +316,9 @@ def main():
     if args.restore:
         try: restore(path,log)
         except Exception as exc: log(f'HOSTS_RESTORE_FAILED {exc}')
-        original=Path(input('Cole o caminho completo de Darksiders2.exe: ').strip().strip(chr(34)))
+        original=select_exe()
         if original.name.lower()!='darksiders2.exe': raise SystemExit('Nome invalido')
-        try: restore_exe(original,log)
+        try: restore_with_retry(original,log)
         except Exception as exc: log(f'EXE_RESTORE_FAILED {exc}; backup preservado')
         return
     import msvcrt
@@ -238,19 +326,29 @@ def main():
     original=None
     swap_started=False
     copy_digest=None
-    log('DS2 v0.10 | temporary executable swap + native TCP owner diagnostic | TLS loopback only | no HTTP or auth')
+    log('DS2 v0.11 | TLS record metadata trace | v0.10-compatible recovery | loopback only | no HTTP or auth')
     log('OPENSSL '+ssl.OPENSSL_VERSION)
     with tempfile.TemporaryDirectory(prefix='ds2-local-tls-') as folder:
         try:
             ctx,certfile=make_context(folder)
             log('CERT_CREATED temporary self-signed RSA1024 for fixed slots; not installed in Windows')
-            original=Path(input('Cole o caminho completo do Darksiders2.exe original: ').strip().strip(chr(34)))
+            original=select_exe()
+            log('EXE_PATH '+str(original))
             if original.name.lower()!='darksiders2.exe' or not original.is_file(): raise RuntimeError('Original invalido')
+            if game_running(): raise RuntimeError('Feche o jogo antes de iniciar')
+            if backup_path(original).exists() or journal_path(original).exists() or MARKER in path.read_bytes():
+                log('PREVIOUS_RECOVERY_FOUND: execute RESTAURAR.bat primeiro')
+                raise RuntimeError('Recovery pending; no swap attempted')
             data=original.read_bytes()
+            log('EXE_SHA256 '+hashlib.sha256(data).hexdigest())
             if hashlib.sha256(data).hexdigest()!=EXPECTED: raise RuntimeError('SHA256 diferente da v0.7; nenhuma copia criada')
             patched=patch_slots(data,certfile.read_bytes())
+            if len(patched)!=len(data) or any(patched[a:b]!=data[a:b] for a,b in [(0,SLOTS[0][0]),(SLOTS[0][0]+SLOTS[0][1],SLOTS[1][0]),(SLOTS[1][0]+SLOTS[1][1],len(data))]):
+                raise RuntimeError('Unexpected binary changes')
+            log('PATCH_SCOPE_OK: only two existing certificate slots changed; size unchanged')
             if backup_path(original).exists() or journal_path(original).exists(): raise RuntimeError('Backup or journal exists; run RESTAURAR.bat')
             if input('Jogo fechado? Digite SIM para autorizar a troca temporaria: ').strip().upper()!='SIM': raise RuntimeError('Cancelled')
+            if game_running(): raise RuntimeError('Game started before swap; cancelled')
             swap_started=True
             copy_digest=swap_exe(original,data,patched,log)
             with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as listener:
@@ -264,7 +362,10 @@ def main():
                 log('READY | start via Steam normally. Close game before Q. Auto-stop 600s')
                 deadline=time.monotonic()+600
                 while time.monotonic()<deadline:
-                    if msvcrt.kbhit() and msvcrt.getwch().lower()=='q': break
+                    if msvcrt.kbhit() and msvcrt.getwch().lower()=='q':
+                        if game_running():
+                            log('STOP_DEFERRED: feche o jogo e pressione Q novamente')
+                        else: break
                     if not select.select([listener],[],[],0.2)[0]: continue
                     raw,peer=listener.accept()
                     with raw:
@@ -279,7 +380,7 @@ def main():
                 try: restore(path,log)
                 except Exception as exc: log(f'RESTORE_FAILED {exc}; run RESTAURAR.bat')
             if swap_started:
-                try: restore_exe(original,log)
+                try: restore_with_retry(original,log)
                 except Exception as exc: log(f'EXE_RESTORE_FAILED {exc}; close game and run RESTAURAR.bat; backup preserved')
             log('END | no application data exchanged by probe')
 
