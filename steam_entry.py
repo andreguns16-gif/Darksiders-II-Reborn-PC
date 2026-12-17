@@ -12,8 +12,12 @@ import time
 import uuid
 import probe
 from steam_entry_test import checked_command
+import release_config
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(sys.executable if getattr(sys,'frozen',False) else __file__).resolve().parent
+
+def invocation(args):
+    return [sys.executable, *([] if getattr(sys,'frozen',False) else [str(Path(__file__).resolve())]), *args]
 
 
 def write_state(path, state):
@@ -70,7 +74,7 @@ def elevate(session):
     shell.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p,
                       ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_int]
     shell.restype = ctypes.c_void_p
-    params = subprocess.list2cmdline([str(Path(__file__).resolve()), '--worker', session.name])
+    params = subprocess.list2cmdline(invocation(['--worker', session.name])[1:])
     result = shell(None, 'runas', sys.executable, params, str(ROOT), 1)
     if not result or result <= 32:
         raise RuntimeError('UAC denied or server could not start')
@@ -92,8 +96,10 @@ def worker(name):
         write_state(session / 'ready.json', {'digest': digest, 'time': time.monotonic()})
     try:
         with mutex(r'Local\DS2-Reborn-Portable'):
+            if not release_config.has_consent(ROOT,game):
+                raise RuntimeError('Configure consent before starting the server')
             sys.argv = [sys.argv[0], '--auto-local', '--exe', str(game)]
-            probe.main(on_ready=announce)
+            probe.main(on_ready=announce, confirm_auto=lambda:release_config.has_consent(ROOT,game))
     finally:
         clean = False
         try:
@@ -115,15 +121,17 @@ def wrapper(args):
                 print(line, flush=True)
                 out.write(line + '\n'); out.flush()
             try:
-                log('STEAM_REBORN v0.28 experimental')
+                log('STEAM_REBORN v0.29 experimental')
                 command, cwd = checked_command(args, ROOT)
                 log('ORIGINAL_SHA256_OK; STEAM_COMMAND_OK')
+                if not release_config.has_consent(ROOT,Path(command[0])):
+                    raise RuntimeError('Run CONFIGURAR.bat once before Steam launch')
                 if probe.game_running():
                     raise RuntimeError('Close game before starting')
                 session = ROOT / 'steam-sessions' / uuid.uuid4().hex
                 session.mkdir(parents=True, exist_ok=False)
                 elevate(session)
-                log('SERVER_UAC_REQUESTED; confirm SIM in server window')
+                log('SERVER_UAC_REQUESTED; installation consent recorded')
                 deadline = time.monotonic() + 180
                 while time.monotonic() < deadline:
                     if (session / 'done.json').exists():
@@ -155,6 +163,29 @@ def wrapper(args):
 
 def main():
     if os.name != 'nt': raise SystemExit('Windows only')
+    probe.ROOT = ROOT
+    if sys.argv[1:] == ['--check']:
+        import ssl, sqlite3, cryptography
+        print('Runtime OK', ssl.OPENSSL_VERSION, sqlite3.sqlite_version, cryptography.__version__)
+        return 0
+    if sys.argv[1:] in (['--configure'],['--disable'],['--recover']):
+        game=(ROOT.parent/'Darksiders2.exe').resolve()
+        hosts=Path(os.environ['SystemRoot'])/'System32/drivers/etc/hosts'
+        with mutex(r'Local\DS2-Reborn-SteamEntry'), mutex(r'Local\DS2-Reborn-Portable'):
+            if probe.game_running(): raise RuntimeError('Close Darksiders II first')
+            if sys.argv[1]=='--recover':
+                if not ctypes.windll.shell32.IsUserAnAdmin(): raise RuntimeError('Run recovery as administrator')
+                sys.argv=[sys.argv[0],'--restore','--exe',str(game)]
+                probe.main()
+                release_config.require_clean(game,hosts)
+                print('Recovery verified'); return 0
+            if sys.argv[1]=='--disable':
+                release_config.disable(ROOT,game,hosts)
+                print('Consent removed. Restore Steam launch options, then move Reborn out of game folder. Keep saves and local data.'); return 0
+            if not release_config.enable(ROOT,game,hosts): return 1
+            print('Steam launch options:')
+            print(subprocess.list2cmdline(invocation([]))+' %command%')
+            return 0
     if len(sys.argv) == 3 and sys.argv[1] == '--worker':
         return worker(sys.argv[2])
     return wrapper(sys.argv[1:])

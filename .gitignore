@@ -32,3 +32,8 @@ outbox-local/
 *.reborn-v010.json
 
 steam-sessions/
+
+reborn-consent.json
+.build-venv/
+build029/
+dist029/

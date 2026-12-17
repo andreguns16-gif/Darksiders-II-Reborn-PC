@@ -437,7 +437,7 @@ def serve_one(raw,ctx,log,http=False):
         log(f'TLS_SUMMARY rx_bytes={received} tx_bytes={sent} handshake_wire_counts_only')
     return False
 
-def main(on_ready=None):
+def main(on_ready=None, confirm_auto=None):
     ap=argparse.ArgumentParser(); ap.add_argument('--restore',action='store_true'); ap.add_argument('--exe',type=Path); ap.add_argument('--auto-local',action='store_true'); ap.add_argument('--start-game',action='store_true'); args=ap.parse_args()
     if (args.start_game and not args.auto_local) or (args.auto_local and (args.restore or args.exe is None)):
         ap.error('Auto local requires --exe; --start-game requires --auto-local; restore is separate')
@@ -464,7 +464,7 @@ def main(on_ready=None):
     original=None
     swap_started=False
     copy_digest=None
-    log('DS2 v0.28-steam-alpha | loopback | no auth or credential logging')
+    log('DS2 v0.29-release-alpha | loopback | no auth or credential logging')
     log('OPENSSL '+ssl.OPENSSL_VERSION)
     with tempfile.TemporaryDirectory(prefix='ds2-local-tls-') as folder:
         try:
@@ -495,7 +495,7 @@ def main(on_ready=None):
                 from auto_local import AutoLocalOutbox, active_profile
                 active=active_profile()
                 print('Teste local: sem entrega remota. Use item descartavel e um amigo que consentiu. Feche o jogo e faca backup do save.')
-                if input('Autoriza a troca temporaria e o armazenamento local? Digite SIM: ').strip().upper()!='SIM': raise RuntimeError('Cancelled')
+                if not (confirm_auto() if confirm_auto is not None else input('Autoriza a troca temporaria e o armazenamento local? Digite SIM: ').strip().upper()=='SIM'): raise RuntimeError('Cancelled')
                 protocol.local_pair=AutoLocalOutbox(ROOT/'outbox-local',active)
                 log('AUTO_LOCAL_ENABLED active Steam registry account; inbox profile must match; recipient selected in game; no remote delivery')
                 mode='AUTO'
