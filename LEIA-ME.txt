@@ -1,11 +1,10 @@
-Darksiders II Reborn PC v0.12 - XREF Discovery
-Somente leitura. Sem administrador, rede, certificados ou alteracoes do jogo.
-1. Confirme que o jogo original abre normalmente depois da restauracao v0.11.
-2. Feche o jogo. Execute ANALISAR.bat (Python 3 ja usado nas versoes anteriores).
-3. Envie xref-*.txt. O caminho padrao ja esta configurado.
-O SHA256 deve coincidir com o original conhecido. O script mapeia offsets PE32 para
-enderecos virtuais e procura valores de endereco de 32 bits. RELOC=True indica
-uma entrada HIGHLOW da tabela de relocacoes no local candidato. Esses achados
-nao provam que o valor e usado como instrucao, nem que o certificado e ativo.
-A ausencia de referencias nao elimina referencias calculadas ou indiretas.
-Os resultados orientam a analise de funcoes e referencias no Ghidra.
+Darksiders II Reborn PC - v0.13 Code Context
+
+Feche o jogo original. Execute ANALISAR.bat. Python 3 ja instalado e suficiente.
+Envie code-context-*.txt. Nao precisa de administrador.
+O script verifica o SHA256 do original e le apenas o arquivo em disco.
+Nao altera EXE, Steam, hosts, certificados ou rede. O relatorio inclui pequenos
+fragmentos de codigo x86 proximos as referencias candidatas. Nao inclui o
+conteudo dos certificados nem memoria de processos. Revise antes de enviar.
+A analise de referencias e heuristica: bytes coincidentes nao provam que uma
+instrucao usa o endereco. O relatorio permite desassemblar os trechos depois.
