@@ -437,7 +437,7 @@ def serve_one(raw,ctx,log,http=False):
         log(f'TLS_SUMMARY rx_bytes={received} tx_bytes={sent} handshake_wire_counts_only')
     return False
 
-def main():
+def main(on_ready=None):
     ap=argparse.ArgumentParser(); ap.add_argument('--restore',action='store_true'); ap.add_argument('--exe',type=Path); ap.add_argument('--auto-local',action='store_true'); ap.add_argument('--start-game',action='store_true'); args=ap.parse_args()
     if (args.start_game and not args.auto_local) or (args.auto_local and (args.restore or args.exe is None)):
         ap.error('Auto local requires --exe; --start-game requires --auto-local; restore is separate')
@@ -464,7 +464,7 @@ def main():
     original=None
     swap_started=False
     copy_digest=None
-    log('DS2 v0.26-mod-alpha | loopback | no auth or credential logging')
+    log('DS2 v0.28-steam-alpha | loopback | no auth or credential logging')
     log('OPENSSL '+ssl.OPENSSL_VERSION)
     with tempfile.TemporaryDirectory(prefix='ds2-local-tls-') as folder:
         try:
@@ -533,6 +533,8 @@ def main():
                         if {x[4][0] for x in resolved}!={'127.0.0.1'}: raise RuntimeError('THQ name does not resolve exclusively to loopback: '+name)
                         log(f'RESOLVE {name} => 127.0.0.1')
                 log('READY | local server prepared; visit Serpent Tome')
+                if on_ready is not None:
+                    on_ready(original,copy_digest)
                 if args.start_game:
                     os.startfile('steam://rungameid/50650')
                     log('STEAM_LAUNCH_REQUESTED')
