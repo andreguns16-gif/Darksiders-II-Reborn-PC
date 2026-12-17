@@ -1,0 +1,22 @@
+REBORN v0.28 STEAM INTEGRATION ALPHA — teste privado
+
+Feche o jogo e todos os processos Reborn. Faca backup do save. Preserve o pacote v0.26.
+Extraia os arquivos da atualizacao na pasta Reborn existente, substituindo probe.py.
+O Python da .venv ja instalado deve continuar no lugar. Nao rode REBORN.bat junto.
+Na Steam > Darksiders II > Propriedades > Geral > Opcoes de inicializacao:
+substitua o teste anterior (steam_entry_test.py) por steam_entry.py, mantendo %command%.
+Exemplo:
+"D:\SteamLibrary\steamapps\common\Darksiders 2\Reborn\.venv\Scripts\python.exe" "D:\SteamLibrary\steamapps\common\Darksiders 2\Reborn\steam_entry.py" %command%
+Clique Jogar, aceite o UAC para o servidor e confirme SIM no console do servidor.
+O wrapper aguarda READY, verifica o backup e abre o jogo sem elevar seu processo.
+Abra o Tomo, selecione um amigo que consentiu e envie um item descartavel.
+Nao existe entrega remota; o jogo pode remover o item. Feche o jogo normalmente.
+Aguarde a restauracao; nao feche os consoles a forca.
+Envie steam-reborn-test.txt e o mais recente send-validation-test-*.txt.
+Nao envie bancos, saves, executaveis, certificados ou arquivos steam-sessions.
+Se falhar: feche o jogo, aguarde o servidor encerrar, execute RECUPERAR-MOD.bat
+como administrador se necessario, e remova as opcoes de inicializacao do teste.
+A v0.26 continua disponivel. Nao rode varias versoes ao mesmo tempo.
+Ainda modifica temporariamente os tres slots de certificados e o hosts; nao muda a
+confianca global do Windows. A integracao UAC/Steam completa ainda nao foi testada
+no Windows. Nao e um mod DLL nem uma distribuicao portatil final; exige .venv.

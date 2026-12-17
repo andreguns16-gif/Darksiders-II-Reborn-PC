@@ -23,3 +23,12 @@ __pycache__/
 *.webp
 *.mp4
 .env
+.build-venv/
+build/
+dist/
+*.spec
+native-audit.json
+outbox-local/
+*.reborn-v010.json
+
+steam-sessions/

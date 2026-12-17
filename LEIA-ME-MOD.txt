@@ -1,0 +1,13 @@
+DARKSIDERS II REBORN PC — v0.26 mod alpha
+Teste privado, Windows, Steam AppID 50650 (edição original de 2012).
+
+1. Feche Darksiders II e versões anteriores do Reborn. Faça backup do save.
+2. Extraia a pasta Reborn dentro da pasta do jogo (ao lado de Darksiders2.exe).
+3. Execute INSTALAR.bat uma vez; exige Python com launcher py e acesso a pip.
+4. Mantenha a Steam aberta na sua conta normal. Execute REBORN.bat como administrador.
+5. Leia a confirmação e digite SIM. O mod detecta o SteamID64 da conta ativa e inicia o jogo via Steam depois de preparar o servidor local.
+6. Abra o Online Inbox no Tomo, selecione um amigo que autorizou o teste e um item descartável, e envie. Não haverá entrega ao amigo. Confira a conquista na Steam.
+7. Feche o jogo. O mod aguarda a saída do processo e tenta restaurar o executável original e só depois o hosts. Não encerre o terminal à força.
+8. Em caso de interrupção, feche o jogo e execute RECUPERAR-MOD.bat como administrador, no mesmo local. Não use versões simultâneas.
+
+Não é DLL ou injeção, ainda não inicia pelo botão Jogar padrão sem o REBORN.bat. Não foi testado no Windows real nem totalmente sem internet. A Steam pode precisar estar online para amigos e conquistas. Sem identidade autenticada no servidor, sem conta bot, sem entrega remota. O perfil detectado no registro deve coincidir com a consulta da caixa postal; mudanças de conta durante a sessão bloqueiam operações. Não envie bancos, saves, certificados ou executáveis ao GitHub. Use somente item descartável; o jogo pode retirá-lo do inventário. O serviço de teste local recebe um presente distinto por sessão; dados permanecem em outbox-local. Certificados locais duram aproximadamente quatro horas; feche o jogo antes disso. Não exponha portas nem execute outras versões simultaneamente.
